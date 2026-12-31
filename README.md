@@ -93,3 +93,11 @@ The Brazilian coverage order is an ingestion and prioritisation roadmap, not a c
 - [`docs/research/`](docs/research/) — research notes behind the design decisions, plus the legal-document standards survey on the `research/legal-document-standards` branch.
 
 This repository currently contains no implementation code, schemas, APIs, CLIs, or project scaffolding.
+
+## License
+
+Copyright 2026 Luiz Georg.
+
+Licensed under the [Apache License, Version 2.0](LICENSE).
+See [`LICENSE`](LICENSE) for the full license text.
+Apache-2.0 was chosen as a permissive license with an explicit patent grant and clear attribution and notice requirements.
