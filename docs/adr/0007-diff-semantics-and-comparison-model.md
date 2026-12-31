@@ -1,0 +1,21 @@
+# Diff semantics and comparison model
+
+difflaw models a **Diff** as a derived, two-sided comparison between two explicit content states — **Text versions**, **Point-in-time views**, **Derived materializations**, **Proposal versions**, or a **Hypothetical reading** — over an explicit scope and a pinned **Comparison policy**. A Diff is complete and provenance-bearing, containing **Diff findings** for alignment, text, labels, placement, and **Provision lineage**, plus completeness and uncertainty; alignment relies on **Provision** identity and explicit lineage, never on textual or label similarity except as a marked inferred hint. Core owns comparison meaning and honesty about evidence, while presentation owns layout, collapsing, highlighting, and interaction; proposal impact is a hypothetical comparison, and **Change history** is a separate derived view rather than a Diff.
+
+This elaborates ADRs 0004–0006 using the mapping, temporal, and consolidation findings in `docs/research/law-as-code-abstractions.md`, `docs/research/core-adapter-boundary.md`, and `docs/research/legal-code-corpus-model.md` (identity separated from mutable labels, derived diffs versus authoritative versions, relocation/renumbering misread by plain text diff, editorial or formatting noise, and provenance caveats for corpus-wide comparisons).
+
+## Considered Options
+
+- **Diff as a change record, patch, or replay of Change operations**: rejected because **Legal changes** record enacted effects with intent that may be incomplete, conditional, ambiguous, or non-textual, and **Change operations** are never authoritative text. A Diff observes differences between selected content states, optionally explained by changes with provenance.
+- **Textual, positional, or label similarity as identity or lineage alignment**: rejected because renumbering, moving, or relocation would be misreported as deletion plus insertion and false continuity could be asserted; identity and explicit **Provision lineage** govern alignment, while heuristic similarity may only be an explicitly inferred hint that creates no lineage.
+- **Diff restricted to same-instrument, same-context, or canonical successive versions**: rejected because partial versions, cross-instrument re-enactment, different languages or territorial scopes, proposal impact, and sparse source coverage all need comparison. Any two explicit states and scopes are comparable when differences in state, scope, context, and completeness are surfaced; there is no canonical version chain to step through.
+- **A universal core normalization rule or hidden whitespace/formatting forgiveness**: rejected because legal text and whitespace can be material and legal systems differ; adapters declare a provenance-bearing **Comparison policy**, and material differences are never silently erased.
+- **Presentation-defined diff semantics or complete result trimmed to visible context**: rejected because comparison meaning, ambiguity, and completeness must not depend on a UI; the core returns the complete comparison and presentation may collapse or limit unchanged context.
+- **Proposal impact as a Point-in-time view or forked history, and Change history as a Diff**: rejected because proposals are not enacted law, hypothetical readings are marked derived comparisons, and a chronological selection of changes is not a two-sided comparison of states.
+
+## Consequences
+
+- **Diffs** are derived, recomputable, and never authoritative text, legal facts, or changes; consumers must surface incomplete coverage, conflicts, and unresolved alignment as unknown or ambiguous, never as "no changes".
+- **Diff findings** keep text, adapter-rendered label, version-scoped placement, and explicit lineage observations distinct; the core does not parse citation grammar or infer legal effect.
+- Presentation owns inline versus side-by-side layout, context sizing, collapse/expand, word or character highlighting, grouping, navigation, styling, export, and wording; none of these change the comparison result.
+- Adapters supply comparison and normalization policies, rendered labels, and refinement of finding kinds, while proposal impact and change-history views remain derived and clearly marked.

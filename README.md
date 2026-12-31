@@ -1,0 +1,94 @@
+# difflaw
+
+**Read legal code as textual diffs.**
+
+## Status
+
+difflaw is at the pre-implementation design stage.
+There is no software yet.
+This repository holds the foundational design documentation: the vision, canonical domain language, conceptual architecture, architecture decision records, and research notes.
+The roadmap below describes planned scope, not current capability.
+
+## Vision
+
+difflaw aims to make law legible across time.
+It will let a reader see what legal text said at a chosen point in time, what changed between two points in time, what a proposal would change against enacted text, and how a provision reached its current form.
+
+"Legal code" in this tagline means the body of legal text under a legal system, not a core object in difflaw's model.
+difflaw's core domain model is legal-system-independent; legal-system adapters map local vocabulary, structure, citations, identifiers, temporal and change doctrines, and sources onto that core.
+Brazil is the first target legal system.
+The core remains general.
+
+## Who it is for
+
+difflaw is for readers investigating law across time: journalists, legal researchers, lawyers, and engaged citizens.
+Legal professionals are users, but they are not the sole design center.
+Developers and agents are a secondary, later audience that will consume the same model through future machine-consumable surfaces.
+
+difflaw promises four core jobs:
+
+1. Read the legal text in force at a chosen time.
+2. Compare legal text between two times.
+3. See what a proposal would change against enacted text.
+4. Trace a provision's change history.
+
+## Planned reading workflows
+
+The product names five conceptual reading workflows:
+
+- **Between dates** — compare two point-in-time views of the same legal text.
+- **Proposal impact** — compare an enacted point-in-time view with a clearly marked hypothetical reading of a proposal.
+- **Proposal evolution** — compare proposal versions or hypothetical readings of a proposal.
+- **Successive change comparison** — compare concrete available states selected around changes.
+- **Change history** — trace the chronological legal changes and provision lineage affecting a scope.
+
+Only reading the text in force and between-dates comparison belong to the first vertical slice.
+The other workflows are planned for later phases.
+Proposal impact and proposal evolution arrive with the proposals phase; successive change comparison and change history arrive later.
+
+## Conceptual flow
+
+Official legal sources feed legal-system adapters, which produce provenance-bearing authoritative records: text versions, legal changes, and proposals.
+Derived reading services assemble point-in-time views and hypothetical readings from those records.
+Comparison services produce diffs and change history.
+The reader presents the result.
+
+Every reading or comparison surfaces its scope, inputs, assumptions, provenance, completeness, and uncertainty.
+difflaw consumes and attributes official sources; it is not an official publisher.
+Derived readings, materializations, hypothetical readings, and diffs never become authoritative law and never replace official sources.
+
+## Non-goals
+
+difflaw is not:
+
+- legal advice or a way to establish legal validity;
+- an official publisher or a replacement for official sources;
+- a source of case law, jurisprudence, or doctrine;
+- a legislative drafting or authoring tool;
+- a commentary or annotation platform;
+- an editorial consolidation tool beyond recording enacted legal changes as found in official sources.
+
+Editorial consolidation, revision, annotation, and commentary are not legal changes in difflaw's model, and difflaw does not perform editorial consolidation itself.
+
+## Roadmap
+
+The roadmap is date-free and uncommitted.
+Its phases are:
+
+1. **Foundational design and documentation** (current phase): domain language, conceptual architecture, decision records, and research.
+2. **First vertical slice**: Brazil's federal Constitution, then federal laws; select text, read a point in time, and compare two dates.
+3. **Proposals**: proposal impact and proposal evolution.
+4. **Broader coverage and generality**: state and municipal law, and additional legal systems through adapters.
+5. **Machine-consumable surfaces**: CLI, exports and dataset formats, and an API/data service.
+
+Brazil is the first target, not a core assumption or exclusive long-term scope.
+The Brazilian coverage order is an ingestion and prioritisation roadmap, not a core hierarchy or legal-priority rule: federal Constitution, then federal laws, then state laws, then municipal laws.
+
+## Design documentation
+
+- [`docs/architecture.md`](docs/architecture.md) — conceptual architecture: domain model, change and temporal semantics, diff model, adapter boundary, source provenance, and subsystem boundaries.
+- [`GLOSSARY.md`](GLOSSARY.md) — canonical legal-system-independent domain terms.
+- [`docs/adr/`](docs/adr/) — architecture decision records for hard-to-reverse design choices.
+- [`docs/research/`](docs/research/) — research notes behind the design decisions, plus the legal-document standards survey on the `research/legal-document-standards` branch.
+
+This repository currently contains no implementation code, schemas, APIs, CLIs, or project scaffolding.
