@@ -89,6 +89,7 @@ The Brazilian coverage order is an ingestion and prioritisation roadmap, not a c
 - [`docs/architecture.md`](docs/architecture.md) — conceptual architecture: domain model, change and temporal semantics, diff model, adapter boundary, source provenance, and subsystem boundaries.
 - [`GLOSSARY.md`](GLOSSARY.md) — canonical legal-system-independent domain terms.
 - [`docs/adr/`](docs/adr/) — architecture decision records for hard-to-reverse design choices.
+- [`docs/adapters/brazil/`](docs/adapters/brazil/README.md) — versioned Brazilian legal-system adapter documentation (`br` `0.1.0`): vocabulary and instrument mappings, structure and citations, temporal and change doctrines, editorial status and official corrections, proposals and comparison policies, and validation.
 - [`docs/research/`](docs/research/) — research notes behind the design decisions, plus the legal-document standards survey on the `research/legal-document-standards` branch.
 
 This repository currently contains no implementation code, schemas, APIs, CLIs, or project scaffolding.
