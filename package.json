@@ -17,7 +17,8 @@
     "build": "tsc --build tsconfig.json",
     "db:migrate": "pnpm build && node packages/store/dist/db-cli.js migrate",
     "db:check": "pnpm build && node packages/store/dist/db-cli.js check",
-    "cli": "pnpm build && node apps/cli/dist/main.js"
+    "cli": "pnpm build && node apps/cli/dist/main.js",
+    "backend": "pnpm build && node apps/backend-cli/dist/main.js"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.12",

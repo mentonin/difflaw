@@ -40,4 +40,9 @@ jobs:
           pnpm db:migrate
           pnpm db:check
       - name: CLI smoke check
-        run: pnpm cli -- --help
+        env:
+          DIFFLAW_DATA_DIR: ${{ runner.temp }}/difflaw-data
+        run: |
+          pnpm cli -- --help
+          node apps/backend-cli/dist/main.js ingest tests/fixtures/br-synthetic-constitution
+          pnpm cli -- read "Constituição Sintética de 2026" --at 2026-01-20

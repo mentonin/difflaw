@@ -140,6 +140,41 @@ module.exports = {
       to: { path: '^packages/local-client/' },
     },
     {
+      name: 'backend-cli-allowed-dependencies',
+      severity: 'error',
+      comment:
+        'The backend operator CLI may depend only on intake, store, adapters/brazil, adapter-contract, and core.',
+      from: { path: '^apps/backend-cli/src/' },
+      to: {
+        path: '^packages/',
+        pathNot: ['^packages/(intake|store|adapter-contract|core)/', '^packages/adapters/brazil/'],
+      },
+    },
+    {
+      name: 'backend-cli-composition-root-only',
+      severity: 'error',
+      comment: 'The backend CLI may import backend packages only from its composition root.',
+      from: {
+        path: '^apps/backend-cli/src/',
+        pathNot: '^apps/backend-cli/src/(main|composition)\\.ts$',
+      },
+      to: { path: '^packages/' },
+    },
+    {
+      name: 'cli-no-app-imports',
+      severity: 'error',
+      comment: 'The reader CLI must not import another application.',
+      from: { path: '^apps/cli/src/' },
+      to: { path: '^apps/', pathNot: '^apps/cli/' },
+    },
+    {
+      name: 'backend-cli-no-app-imports',
+      severity: 'error',
+      comment: 'The backend CLI must not import another application.',
+      from: { path: '^apps/backend-cli/src/' },
+      to: { path: '^apps/', pathNot: '^apps/backend-cli/' },
+    },
+    {
       name: 'no-package-imports-app',
       severity: 'error',
       comment: 'Workspace packages must not import an application.',

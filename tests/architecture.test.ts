@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -56,7 +56,40 @@ function expectViolation(files: Record<string, string>, ruleName: string): void 
   expect(rules).toContain(ruleName);
 }
 
+function listTypeScriptFiles(dir: string): string[] {
+  const files: string[] = [];
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const fullPath = join(dir, entry.name);
+    if (entry.isDirectory()) {
+      files.push(...listTypeScriptFiles(fullPath));
+    } else if (entry.name.endsWith('.ts')) {
+      files.push(fullPath);
+    }
+  }
+  return files;
+}
+
 describe('architecture boundaries', () => {
+  it('keeps Brazilian vocabulary and rule IDs out of core', () => {
+    const forbidden = [
+      /T-BR-/,
+      /S-BR-/,
+      /E-BR-/,
+      /Constituição/i,
+      /America\/Sao_Paulo/,
+      /\borgao\b/i,
+      /\bartigo\b/i,
+      /\bparagrafo\b/i,
+      /\binciso\b/i,
+    ];
+    for (const file of listTypeScriptFiles(resolve(ROOT, 'packages/core/src'))) {
+      const source = readFileSync(file, 'utf8');
+      for (const pattern of forbidden) {
+        expect(source, `${file} matches ${pattern}`).not.toMatch(pattern);
+      }
+    }
+  });
+
   it('passes on the repository source graph', () => {
     expect(runDepCruise(ROOT, ['packages', 'apps'])).toEqual([]);
   });
@@ -204,6 +237,37 @@ describe('architecture boundaries', () => {
         'packages/local-client/src/index.ts': 'export {};\n',
       },
       'cli-local-client-only-composition-root',
+    );
+  });
+
+  it('rejects the backend CLI importing a reader package', () => {
+    expectViolation(
+      {
+        'apps/backend-cli/src/main.ts': `import '../../../packages/reading/src/index.ts';\nexport {};\n`,
+        'packages/reading/src/index.ts': 'export {};\n',
+      },
+      'backend-cli-allowed-dependencies',
+    );
+  });
+
+  it('rejects the backend CLI importing backend packages outside its composition root', () => {
+    expectViolation(
+      {
+        'apps/backend-cli/src/main.ts': 'export {};\n',
+        'apps/backend-cli/src/usage.ts': `import '../../../packages/intake/src/index.ts';\nexport {};\n`,
+        'packages/intake/src/index.ts': 'export {};\n',
+      },
+      'backend-cli-composition-root-only',
+    );
+  });
+
+  it('rejects the reader CLI importing the backend CLI', () => {
+    expectViolation(
+      {
+        'apps/cli/src/main.ts': `import '../../backend-cli/src/usage.ts';\nexport {};\n`,
+        'apps/backend-cli/src/usage.ts': 'export const USAGE = "";\n',
+      },
+      'cli-no-app-imports',
     );
   });
 

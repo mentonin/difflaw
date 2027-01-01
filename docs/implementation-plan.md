@@ -53,7 +53,8 @@ The repository becomes a `pnpm` workspace with explicit backend/frontend separat
 
 ```text
 apps/
-  cli/                    First frontend: command-line commands, argument parsing, local composition
+  cli/                    First frontend: reader command-line commands, argument parsing, local composition
+  backend-cli/            Operator CLI (`difflaw-backend`): intake and backend operator commands, local composition
 packages/
   core/                   Domain types, constructors, invariants, serialization, hashing
   adapter-contract/       Generic LegalSystemAdapter contract and conformance types
@@ -79,6 +80,7 @@ The allowed dependency direction is:
 
 ```text
 apps/cli              -> client-contract, presentation, local-client (composition only)
+apps/backend-cli      -> intake, store, adapters/brazil, adapter-contract, core (composition only)
 packages/local-client -> client-contract, reading, comparison, store, adapters/*, adapter-contract
 packages/presentation -> client-contract
 packages/intake       -> core, adapter-contract, store
@@ -100,6 +102,7 @@ Rules enforced in CI:
 - `store` never imports `reading`, `comparison`, `intake`, or adapters, and never evaluates legal semantics.
 - `presentation` depends only on `client-contract` and never imports `core`, `store`, `reading`, `comparison`, or adapters.
 - `apps/cli` command code depends on `DifflawClient` and presentation helpers; only its composition root imports `local-client`.
+- `apps/backend-cli` is the operator CLI (`difflaw-backend`); only its composition root imports `intake`, `store`, and adapters, and it never imports reader packages (`reading`, `comparison`, `local-client`, `client-contract`, `presentation`).
 - No package imports from an `apps/` directory.
 
 Adapters are statically registered workspace packages, not dynamically loaded plugins.
@@ -240,7 +243,7 @@ It is adapter-driven: it calls the selected adapter to classify artefacts, extra
 Source intake never synthesizes a `Text version` from change instructions, never turns an editorial compilation into enacted text, and never performs editorial consolidation.
 Rejected or uncertain candidates remain explicit validation findings or partial/unresolved records rather than being silently dropped or repaired.
 
-The first-slice CLI (or a companion operator command in `apps/cli`) provides explicit intake commands for:
+The separate operator CLI `difflaw-backend` in `apps/backend-cli` provides explicit intake commands for:
 capturing an artefact and its metadata; extracting and validating a capture against an adapter version; inspecting validation findings; and appending validated record sets.
 Intake is a batch/local operation, not a public service.
 Tests use checked-in fixture artefacts plus synthetic official-source fixtures; CI never depends on live government portals.
@@ -286,8 +289,9 @@ It owns layout, context sizing, collapse/expand, visual highlighting, and export
 
 `apps/cli` is the first frontend.
 It parses arguments, opens the local data directory, composes `local-client`, invokes `DifflawClient` operations, and renders through `presentation`.
-It implements the first-slice workflows — reading text at a chosen time and comparing two dates — without HTTP, HTML, browser tooling, authentication, routing, server-rendered pages, or deployment infrastructure.
+It implements the first-slice reading and between-dates comparison workflows — without HTTP, HTML, browser tooling, authentication, routing, server-rendered pages, or deployment infrastructure.
 The CLI does not import core, adapters, or backend services outside its composition root.
+Reader and operator entry points stay separate: `difflaw` is the reader frontend over `DifflawClient`, while `difflaw-backend` in `apps/backend-cli` is the operator CLI for intake and backend operations, so the reader CLI never needs access to intake or storage.
 
 ## 7. Provenance, versioning, and validation in practice
 
@@ -316,7 +320,7 @@ Testing is layered so each invariant has the cheapest reliable home:
 - **Store integration tests:** temporary SQLite files and artefact directories verifying append-only triggers, hash verification, transactions, migration upgrades, and content-addressed artefact immutability.
 - **Client contract tests:** local-client request/result DTO validation, complete result metadata, explicit derived markers, and no operation that converts derived results into authoritative records.
 - **Presentation and CLI tests:** snapshot tests for terminal reading and diff output using fixture contract results, verifying that presentation preserves every finding and distinguishes derived output; CLI smoke tests run against a temporary data directory.
-- **Architecture tests:** dependency-cruiser rules enforce the package graph; a test asserts no Brazilian term or rule ID appears in `packages/core`, no authoritative write port accepts derived kinds, `packages/presentation` depends only on `client-contract`, and `apps/cli` does not import backend packages outside its composition root.
+- **Architecture tests:** dependency-cruiser rules enforce the package graph; a test asserts no Brazilian term or rule ID appears in `packages/core`, no authoritative write port accepts derived kinds, `packages/presentation` depends only on `client-contract`, `apps/cli` does not import backend packages outside its composition root, and `apps/backend-cli` does not import reader packages.
 - **Test data hygiene:** official-source fixtures record their capture and licence/provenance metadata; network access to live official sources is excluded from CI.
 
 Browser end-to-end tests, HTTP contract tests, and server deployment tests are deferred until the web transport phase.

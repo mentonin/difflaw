@@ -1,6 +1,5 @@
 export const USAGE = `difflaw — read legal code as textual diffs
 
 Usage:
-  difflaw --help       Show this usage information
-
-Product workflows are not implemented yet in this repository scaffolding.`;
+  difflaw read <selection> --at <date>   Read a Point-in-time view at an explicit Query position
+  difflaw --help                         Show this usage information`;

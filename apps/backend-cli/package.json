@@ -1,0 +1,15 @@
+{
+  "name": "@difflaw/backend-cli",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "bin": {
+    "difflaw-backend": "./dist/main.js"
+  },
+  "dependencies": {
+    "@difflaw/adapter-brazil": "workspace:*",
+    "@difflaw/core": "workspace:*",
+    "@difflaw/intake": "workspace:*",
+    "@difflaw/store": "workspace:*"
+  }
+}

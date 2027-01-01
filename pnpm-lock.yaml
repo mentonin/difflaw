@@ -185,6 +185,21 @@ importers:
         specifier: 5.1.2
         version: 5.1.2(@types/node@26.6.12)(vite@8.4.6(@types/node@26.6.12))
 
+  apps/backend-cli:
+    dependencies:
+      '@difflaw/adapter-brazil':
+        specifier: workspace:*
+        version: link:../../packages/adapters/brazil
+      '@difflaw/core':
+        specifier: workspace:*
+        version: link:../../packages/core
+      '@difflaw/intake':
+        specifier: workspace:*
+        version: link:../../packages/intake
+      '@difflaw/store':
+        specifier: workspace:*
+        version: link:../../packages/store
+
   apps/cli:
     dependencies:
       '@difflaw/client-contract':
