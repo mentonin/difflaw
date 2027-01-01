@@ -1,0 +1,17 @@
+{
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "composite": false,
+    "incremental": false,
+    "noEmit": true,
+    "rootDir": ".",
+    "outDir": "dist-tests",
+    "types": ["node"]
+  },
+  "include": [
+    "tests/**/*.ts",
+    "packages/**/test/**/*.ts",
+    "apps/**/test/**/*.ts",
+    "vitest.config.ts"
+  ]
+}

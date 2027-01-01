@@ -30,7 +30,7 @@ The implementation must preserve the following constraints from the foundational
 
 | Area | Choice | Recorded in |
 | --- | --- | --- |
-| Primary language | TypeScript in strict mode, ESM, on Node.js 24 LTS | [ADR 0008](adr/0008-typescript-monorepo-and-in-process-services.md) |
+| Primary language | TypeScript in strict mode, ESM, on Node.js 26 LTS, compiled to JavaScript | [ADR 0008](adr/0008-typescript-monorepo-and-in-process-services.md) |
 | Monorepo and package manager | `pnpm` workspace with TypeScript project references; `apps/` and `packages/` | [ADR 0008](adr/0008-typescript-monorepo-and-in-process-services.md) |
 | First deployment | One local Node process running the CLI; backend services in-process; no HTTP transport or database daemon | [ADR 0008](adr/0008-typescript-monorepo-and-in-process-services.md) |
 | Back/front boundary | Transport-neutral `DifflawClient` contract, pure presentation package, local in-process client for the first slice | [ADR 0010](adr/0010-transport-neutral-client-and-cli-frontend.md) |
@@ -43,7 +43,8 @@ The implementation must preserve the following constraints from the foundational
 | Lint, format, boundaries | Biome, `tsc --build`, dependency-cruiser boundary rules | Section 9 |
 | CI | GitHub Actions with unit, SQLite integration, architecture, build, and CLI test jobs; no external services | Section 9 |
 
-Node.js 24 LTS is the initial runtime baseline; upgrades follow active LTS versions and are tested as ordinary changes.
+Node.js 26 LTS is the initial runtime baseline; upgrades follow active LTS versions and are tested as ordinary changes.
+Workspace packages compile TypeScript to JavaScript and declarations with `tsc --build` project references and expose built output through their package entry points; runtime execution does not rely on Node's native TypeScript type stripping.
 Exact package versions are pinned in `package.json` and `pnpm-lock.yaml` when implementation starts.
 
 ## 3. Repository and package layout
@@ -203,7 +204,8 @@ No code path may expose a `Derived materialization` as a `Text version`.
 ### 5.4 Source artefacts and provenance
 
 Raw source artefacts are immutable bytes in a content-addressed local directory keyed by SHA-256.
-The directory is configurable, stored alongside the local database by default, and accessed through an artefact-store interface so an object store can be added later without changing provenance records or adapters.
+The default local data directory follows XDG conventions: `${XDG_DATA_HOME:-$HOME/.local/share}/difflaw`, containing `difflaw.sqlite` and `artefacts/`, and can be overridden with `DIFFLAW_DATA_DIR`.
+The directory is accessed through an artefact-store interface so an object store can be added later without changing provenance records or adapters.
 Each capture appends provenance metadata in the database: source identity, publisher or issuing body, publication reference, exact URL or origin, retrieval time, checksum, media type, extraction tooling/version, authenticity or OCR notes, access warnings, and the adapter rule/version that classified it.
 An updated source page or new official publication creates a new artefact and capture record; earlier captures remain unchanged.
 
@@ -329,6 +331,7 @@ Standard workspace scripts:
 
 - `pnpm lint` and `pnpm format:check` via Biome;
 - `pnpm typecheck` via `tsc --build`;
+- `pnpm boundaries` via dependency-cruiser;
 - `pnpm test` for unit, property, fixture, store, CLI, and architecture tests;
 - `pnpm build` for all packages and apps;
 - `pnpm db:migrate` and `pnpm db:check` for local SQLite migrations and migration verification;

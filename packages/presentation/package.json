@@ -1,0 +1,16 @@
+{
+  "name": "@difflaw/presentation",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "development": "./src/index.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "dependencies": {
+    "@difflaw/client-contract": "workspace:*"
+  }
+}

@@ -1,0 +1,11 @@
+node_modules/
+dist/
+dist-tests/
+coverage/
+*.tsbuildinfo
+
+# Local difflaw data directories and SQLite files
+.difflaw/
+*.sqlite
+*.sqlite-shm
+*.sqlite-wal

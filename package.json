@@ -1,0 +1,30 @@
+{
+  "name": "difflaw",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@12.18.0",
+  "engines": {
+    "node": ">=26 <27"
+  },
+  "scripts": {
+    "format": "biome format --write .",
+    "format:check": "biome format .",
+    "lint": "biome lint .",
+    "boundaries": "depcruise packages apps --config dependency-cruiser.cjs",
+    "typecheck": "tsc --build tsconfig.json --pretty false && tsc -p tsconfig.tests.json --noEmit --pretty false",
+    "test": "vitest run",
+    "build": "tsc --build tsconfig.json",
+    "db:migrate": "pnpm build && node packages/store/dist/db-cli.js migrate",
+    "db:check": "pnpm build && node packages/store/dist/db-cli.js check",
+    "cli": "pnpm build && node apps/cli/dist/main.js"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.6.12",
+    "@types/node": "26.6.12",
+    "dependency-cruiser": "18.9.1",
+    "fast-check": "5.0.1",
+    "typescript": "7.1.2",
+    "vitest": "5.1.2"
+  }
+}

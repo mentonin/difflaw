@@ -1,0 +1,16 @@
+{
+  "files": [],
+  "references": [
+    { "path": "packages/core" },
+    { "path": "packages/adapter-contract" },
+    { "path": "packages/adapters/brazil" },
+    { "path": "packages/store" },
+    { "path": "packages/intake" },
+    { "path": "packages/reading" },
+    { "path": "packages/comparison" },
+    { "path": "packages/client-contract" },
+    { "path": "packages/local-client" },
+    { "path": "packages/presentation" },
+    { "path": "apps/cli" }
+  ]
+}

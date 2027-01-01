@@ -4,9 +4,9 @@
 
 ## Status
 
-difflaw is at the pre-implementation design stage.
-There is no software yet.
-This repository holds the foundational design documentation and an implementation plan: the vision, canonical domain language, conceptual architecture, architecture decision records, technology choices, and research notes.
+difflaw is at the pre-implementation design stage with repository scaffolding in place.
+Product behaviour is not implemented yet.
+This repository holds the foundational design documentation and an implementation plan: the vision, canonical domain language, conceptual architecture, architecture decision records, technology choices, and research notes, plus the initial pnpm workspace, package boundaries, tooling, CI guardrails, and local data/migration scaffolding.
 The roadmap below describes planned scope, not current capability.
 
 ## Vision
@@ -94,7 +94,16 @@ The Brazilian coverage order is an ingestion and prioritisation roadmap, not a c
 - [`docs/adapters/brazil/`](docs/adapters/brazil/README.md) — versioned Brazilian legal-system adapter documentation (`br` `0.1.0`): vocabulary and instrument mappings, structure and citations, temporal and change doctrines, editorial status and official corrections, proposals and comparison policies, and validation.
 - [`docs/research/`](docs/research/) — research notes behind the design decisions, plus the legal-document standards survey on the `research/legal-document-standards` branch.
 
-This repository currently contains no implementation code, schemas, APIs, CLIs, or project scaffolding.
+This repository contains the initial workspace scaffolding and empty package boundaries but no product implementation code, legal schemas, APIs, or reader workflows.
+
+## Local data directory
+
+By default, local difflaw data lives in the XDG data directory:
+`${XDG_DATA_HOME:-$HOME/.local/share}/difflaw`, containing `difflaw.sqlite`
+and `artefacts/`.
+Set `DIFFLAW_DATA_DIR` to override the directory.
+No default data is written inside the repository; generated local data directories
+and SQLite files are ignored by version control.
 
 ## License
 

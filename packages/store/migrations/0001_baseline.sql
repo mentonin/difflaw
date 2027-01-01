@@ -1,0 +1,1 @@
+-- Baseline migration: no authoritative record schema exists yet.

@@ -1,0 +1,14 @@
+{
+  "name": "@difflaw/cli",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "bin": {
+    "difflaw": "./dist/main.js"
+  },
+  "dependencies": {
+    "@difflaw/client-contract": "workspace:*",
+    "@difflaw/local-client": "workspace:*",
+    "@difflaw/presentation": "workspace:*"
+  }
+}

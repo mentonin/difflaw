@@ -1,0 +1,21 @@
+{
+  "name": "@difflaw/local-client",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "development": "./src/index.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "dependencies": {
+    "@difflaw/adapter-brazil": "workspace:*",
+    "@difflaw/adapter-contract": "workspace:*",
+    "@difflaw/client-contract": "workspace:*",
+    "@difflaw/comparison": "workspace:*",
+    "@difflaw/reading": "workspace:*",
+    "@difflaw/store": "workspace:*"
+  }
+}
