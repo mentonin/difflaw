@@ -1,8 +1,12 @@
 # difflaw implementation plan
 
 This document turns the conceptual architecture in [`architecture.md`](architecture.md) and ADRs 0001–0007 into a concrete implementation plan.
-It chooses the language and runtime, package and service boundaries, storage and record model, presentation technology, provenance and versioning practices, testing strategy, and repository scaffolding.
+It chooses the language and runtime, package and service boundaries, storage and record model, presentation approach, provenance and versioning practices, testing strategy, and repository scaffolding.
 The decisions that are hard to reverse are recorded in ADRs 0008–0010.
+
+The first slice is deliberately local and small: a command-line reader over a single embedded SQLite database file and a local content-addressed artefact directory.
+There is no web server, database service, browser application, authentication layer, or deployment orchestration yet.
+The package layout still separates the backend services from the frontend reader behind a transport-neutral client contract, so an HTTP server and web reader can be added later without moving legal semantics or changing the domain model.
 
 The conceptual model remains authoritative over this plan.
 If the plan and [`architecture.md`](architecture.md), [`GLOSSARY.md`](../GLOSSARY.md), or an existing ADR disagree, the conceptual documents win and the plan changes.
@@ -28,65 +32,73 @@ The implementation must preserve the following constraints from the foundational
 | --- | --- | --- |
 | Primary language | TypeScript in strict mode, ESM, on Node.js 24 LTS | [ADR 0008](adr/0008-typescript-monorepo-and-in-process-services.md) |
 | Monorepo and package manager | `pnpm` workspace with TypeScript project references; `apps/` and `packages/` | [ADR 0008](adr/0008-typescript-monorepo-and-in-process-services.md) |
-| Service boundaries | Modular monolith: pure core and service packages, one HTTP server, one reader server, batch intake CLI; no inter-package network calls | [ADR 0008](adr/0008-typescript-monorepo-and-in-process-services.md) |
-| Authoritative storage | PostgreSQL 18+, append-only `records` schema with generic immutable record envelopes | [ADR 0009](adr/0009-append-only-postgres-record-store.md) |
-| Raw source artefacts | Immutable content-addressed artefact store keyed by SHA-256, initially a filesystem volume behind an interface | [ADR 0009](adr/0009-append-only-postgres-record-store.md) |
-| Derived storage | Separate `derived` schema and cache tables keyed by pinned input and rule hashes; always rebuildable and disposable | [ADR 0009](adr/0009-append-only-postgres-record-store.md) |
-| HTTP surface | Fastify JSON API in `apps/server`, versioned contract, server-side orchestration only | [ADR 0010](adr/0010-server-rendered-react-reader.md) |
-| Reader presentation | React 19 with server-side rendering in `apps/reader`, consuming the JSON API | [ADR 0010](adr/0010-server-rendered-react-reader.md) |
-| Tests | Vitest, fast-check, Playwright, Postgres integration tests, adapter conformance and golden fixtures | Section 8 |
+| First deployment | One local Node process running the CLI; backend services in-process; no HTTP transport or database daemon | [ADR 0008](adr/0008-typescript-monorepo-and-in-process-services.md) |
+| Back/front boundary | Transport-neutral `DifflawClient` contract, pure presentation package, local in-process client for the first slice | [ADR 0010](adr/0010-transport-neutral-client-and-cli-frontend.md) |
+| Authoritative storage | Embedded SQLite database file with append-only record tables and insert-only triggers | [ADR 0009](adr/0009-append-only-sqlite-record-store.md) |
+| Raw source artefacts | Immutable content-addressed artefact directory keyed by SHA-256 | [ADR 0009](adr/0009-append-only-sqlite-record-store.md) |
+| Derived storage | Computed in memory; no persisted derived cache in the first slice | [ADR 0009](adr/0009-append-only-sqlite-record-store.md) |
+| Reader presentation | Terminal CLI using pure presentation helpers; React/web reader deferred | [ADR 0010](adr/0010-transport-neutral-client-and-cli-frontend.md) |
+| Future web/server surface | Later HTTP client and server implementing the same `DifflawClient` contract | [ADR 0010](adr/0010-transport-neutral-client-and-cli-frontend.md) |
+| Tests | Vitest, fast-check, SQLite integration tests against temporary files, adapter conformance and golden fixtures | Section 8 |
 | Lint, format, boundaries | Biome, `tsc --build`, dependency-cruiser boundary rules | Section 9 |
-| CI | GitHub Actions with unit, integration, architecture, build, and end-to-end jobs | Section 9 |
+| CI | GitHub Actions with unit, SQLite integration, architecture, build, and CLI test jobs; no external services | Section 9 |
 
 Node.js 24 LTS is the initial runtime baseline; upgrades follow active LTS versions and are tested as ordinary changes.
 Exact package versions are pinned in `package.json` and `pnpm-lock.yaml` when implementation starts.
 
 ## 3. Repository and package layout
 
-The repository becomes a `pnpm` workspace with explicit dependency direction enforced by TypeScript project references and dependency-cruiser.
+The repository becomes a `pnpm` workspace with explicit backend/frontend separation and dependency direction enforced by TypeScript project references and dependency-cruiser.
 
 ```text
 apps/
-  server/                 HTTP JSON API; composition root for services and adapters
-  reader/                 Server-rendered React reader; calls the JSON API only
-  intake-cli/             Batch and operator CLI for source capture and ingestion
+  cli/                    First frontend: command-line commands, argument parsing, local composition
 packages/
   core/                   Domain types, constructors, invariants, serialization, hashing
   adapter-contract/       Generic LegalSystemAdapter contract and conformance types
   adapters/
     brazil/               `br` adapter 0.1.0 rules, mappings, parsers, validators, policies
-  store/                  Authoritative record interfaces, Postgres schema/migrations, derived cache
-  intake/                 Source capture, artefact store, provenance assembly, ingestion orchestration
+  store/                  SQLite authoritative record store, migrations, content-addressed artefact store
+  intake/                 Source capture, provenance assembly, ingestion orchestration
   reading/                Selection, reference resolution, Point-in-time views, hypothetical readings
   comparison/             Diffs, Diff findings, Change history, optional explanations
-  api-contract/           Versioned HTTP request/response schemas and generated client types
-scripts/                  Repo-level checks, fixture maintenance, local database bootstrap
+  client-contract/        Transport-neutral DifflawClient interface and request/result DTOs
+  local-client/           In-process DifflawClient over the backend services for local use
+  presentation/           Pure view-model and terminal rendering helpers; no legal semantics
 ```
+
+`client-contract` owns the front/back seam.
+It exports a `DifflawClient` interface with operations such as listing or resolving a selection, reading a `Point-in-time view`, and producing a `Diff`.
+Its DTOs use opaque identifiers, explicit temporal inputs, and complete result metadata including provenance, completeness, conflicts, and derivation warnings.
+It has no HTTP, React, database, or core package dependency.
+`local-client` implements `DifflawClient` by calling the in-process `reading` and `comparison` services.
+Later, an HTTP client can implement the same interface against a server that wraps the same services; the frontend does not change its semantic contract.
 
 The allowed dependency direction is:
 
 ```text
-apps/reader        -> packages/api-contract
-apps/server        -> packages/api-contract, reading, comparison, adapter-contract, adapters/*
-apps/intake-cli    -> intake, adapters/*, store, adapter-contract
-packages/intake    -> core, adapter-contract, store
-packages/reading   -> core, adapter-contract
-packages/comparison -> core, adapter-contract, reading (read-only)
-packages/store     -> core (serialized types and identifiers only)
+apps/cli              -> client-contract, presentation, local-client (composition only)
+packages/local-client -> client-contract, reading, comparison, store, adapters/*, adapter-contract
+packages/presentation -> client-contract
+packages/intake       -> core, adapter-contract, store
+packages/reading      -> core, adapter-contract
+packages/comparison   -> core, adapter-contract, reading (read-only)
+packages/store        -> core (serialized types and identifiers only)
 packages/adapters/brazil -> core, adapter-contract
 packages/adapter-contract -> core
-packages/core      -> no workspace, Node, storage, HTTP, or React imports
+packages/core         -> no workspace, Node, storage, HTTP, or UI imports
 ```
 
 Rules enforced in CI:
 
 - `core` has no runtime dependency on Node built-ins, databases, HTTP frameworks, or UI libraries.
-  It is a pure TypeScript library so it can run in services, tests, CLIs, and future worker processes.
+  It is a pure TypeScript library so it can run in the CLI, services, tests, and future worker or server processes.
 - Adapters depend on the core through `adapter-contract` and never import another adapter.
 - `reading` and `comparison` never import `store` implementations or adapter-specific packages.
   They receive a generic adapter registry and read records through a narrow record-reader port.
 - `store` never imports `reading`, `comparison`, `intake`, or adapters, and never evaluates legal semantics.
-- `apps/reader` never imports `core`, `store`, `reading`, or adapters; it renders the typed API contract.
+- `presentation` depends only on `client-contract` and never imports `core`, `store`, `reading`, `comparison`, or adapters.
+- `apps/cli` command code depends on `DifflawClient` and presentation helpers; only its composition root imports `local-client`.
 - No package imports from an `apps/` directory.
 
 Adapters are statically registered workspace packages, not dynamically loaded plugins.
@@ -98,7 +110,7 @@ A second legal-system adapter is a new package implementing the same contract; t
 
 `packages/core` defines immutable TypeScript value types and serializable payloads for the core concepts: `Legal instrument`, `Provision` identity and occurrences, structured content blocks, `Reference`, `Citation` boundary, `Text version`, `Temporal assertion`, `Declared temporal term`, `Resolved temporal assertion`, `Legal change`, `Change operation`, `Provision lineage`, `Proposal`, `Proposal version`, `Proposed change`, `Enactment link`, provenance, coverage, validation findings, and the diff vocabulary.
 
-Core values are plain data, never ORM entities or class hierarchies.
+Core values are plain data, never database rows or class hierarchies.
 Identity-bearing types use opaque branded identifiers minted from cryptographically random UUIDs (UUIDv7 where sortable internal identifiers help storage locality).
 Identifiers are never parsed, derived from labels, paths, content, or external identifiers, and never reused.
 They are opaque even inside difflaw; only serialization and logging treat them as text.
@@ -148,55 +160,51 @@ Every adapter package must pass core structural conformance, provenance complete
 
 ### 5.1 Authoritative records
 
-PostgreSQL is the canonical store for authoritative records and provenance metadata.
-The authoritative schema, `records`, stores append-only rows with a common envelope:
+The first slice uses one embedded SQLite database file as the canonical store for authoritative records and provenance metadata.
+The `records` table stores append-only rows with a common envelope:
 
 - `id`: opaque record identifier;
 - `kind`: core record family;
 - `schema_version`: payload schema version;
-- `payload`: exact JSON payload validated by the core codec for that kind and version;
-- `content_hash`: SHA-256 of the canonicalized payload bytes for integrity and reproducibility;
+- `payload`: exact JSON text validated by the core codec for that kind and version;
+- `content_hash`: SHA-256 of the canonicalized payload for integrity and reproducibility;
 - `recorded_at`: capture metadata only, never a legal-time query axis.
 
 Payloads carry exact text as Unicode code points and preserve original characters, whitespace, and labels; no canonicalization or Unicode normalization is applied to legal text.
 Canonical JSON is used only for deterministic hashing and equality checks, never to rewrite stored text.
+SQLite stores the payload as text; indexing or lookup tables are rebuildable projections, not independent authority.
 
 Relationships that are themselves provenance-bearing or legal facts — `Provision lineage`, `Enactment links`, `Temporal assertions`, external identifier assertions, validation findings — are records or embedded provenance-bearing data as defined by the core model, not mutable join rows.
 The store validates only generic persistence concerns: unique record ID, payload presence, schema version, hash integrity, and insert-only behavior.
 Legal invariants are validated by `core` and adapter validation before the store accepts a write.
 
-A rebuildable `projections` schema holds relational indexes and lookup tables derived mechanically from `records` for query performance.
-Projections contain no independent authority and may be dropped and rebuilt from `records` at any time.
-
 ### 5.2 Immutability enforcement
 
-Immutability is enforced in more than one layer:
+Immutability is enforced in several layers:
 
 - `packages/store` exposes only append and read operations for authoritative records; there is no update or delete method.
-- The application database role has `INSERT` and `SELECT` privileges on `records` and no `UPDATE`, `DELETE`, or `TRUNCATE` privilege.
-- Database triggers reject `UPDATE` and `DELETE` on authoritative tables as defence in depth.
-- Migrations are run by a separate schema-owner role and only add schema or rebuild derived/projection objects; they never rewrite authoritative payloads.
+- SQLite triggers reject `UPDATE` and `DELETE` on `records` and other authoritative tables.
+- Record payloads include schema version and content hash; reads can verify integrity, and corrections append new records with provenance links.
+- Migrations are forward-only SQL scripts managed by the store; they add schema or rebuild projections and never rewrite authoritative payloads.
 - Corrections and late-arriving facts create new records and new provenance links.
+
+SQLite has no server-side role separation like PostgreSQL, so the first slice relies on the append-only store interface, database triggers, hash verification, and local-file trust.
+A future server-side store can add database role privileges and triggers over the same record envelope and interface without changing core semantics.
 
 A partial `Text version` is stored as its own record; absence from it never authorizes a deletion projection.
 
-### 5.3 Derived storage
+### 5.3 Derived outputs
 
-Derived results are stored only in a separate `derived` schema (or returned directly without persistence).
-Derived rows are keyed by the hashes of all pinned inputs and rules: record IDs and content hashes, `Query position`, scope/context, adapter versions and rule IDs, comparison policy IDs and versions, and service/schema versions.
-They carry derivation metadata and are always safe to delete and recompute.
-
-There are no foreign keys from authoritative records to derived rows, and derived rows never use authoritative record kinds or identifiers.
-The derived cache is written through a separate `DerivedResultStore` interface and cannot satisfy authoritative record reads.
-
-`Derived materializations` are stored only as derived results with pinned inputs, assumptions, completeness, and status.
-No code path exposes them as `Text versions`.
+Derived outputs are computed in memory by `reading` and `comparison` services and returned to the caller; the first slice does not persist derived caches or `Derived materializations`.
+If persistence is added later, derived data must live in a separate database file or disposable cache keyed by hashes of pinned inputs, adapter versions, rule IDs, comparison-policy versions, and service versions.
+It must never use authoritative record kinds or identifiers, must never be exposed through the authoritative record store, and must always be safe to delete and recompute.
+No code path may expose a `Derived materialization` as a `Text version`.
 
 ### 5.4 Source artefacts and provenance
 
-Raw source artefacts are immutable bytes in a content-addressed artefact store keyed by SHA-256, initially a filesystem volume for local development and single-node deployment.
-The store interface allows a later S3-compatible object store without changing provenance records or adapters.
-Each capture appends provenance metadata: source identity, publisher or issuing body, publication reference, exact URL or origin, retrieval time, checksum, media type, extraction tooling/version, authenticity or OCR notes, access warnings, and the adapter rule/version that classified it.
+Raw source artefacts are immutable bytes in a content-addressed local directory keyed by SHA-256.
+The directory is configurable, stored alongside the local database by default, and accessed through an artefact-store interface so an object store can be added later without changing provenance records or adapters.
+Each capture appends provenance metadata in the database: source identity, publisher or issuing body, publication reference, exact URL or origin, retrieval time, checksum, media type, extraction tooling/version, authenticity or OCR notes, access warnings, and the adapter rule/version that classified it.
 An updated source page or new official publication creates a new artefact and capture record; earlier captures remain unchanged.
 
 Authoritative records reference source artefacts and capture provenance through typed provenance values.
@@ -207,19 +215,21 @@ Derived outputs carry the provenance of their inputs plus the adapter, policy, a
 Record payloads carry `schema_version`; adapters carry their own adapter version and rule IDs; comparison policies carry policy IDs and versions.
 All three are independently immutable and pinned on records or derived results.
 
-Schema migrations are forward-only SQL files applied in order and recorded with checksums.
+Schema migrations are forward-only SQL files applied in order and recorded in a migration table.
 When a record shape changes, core readers support the new version and upcast older payloads in memory; stored payloads are never rewritten.
 A compatibility window keeps decoding tests for all supported schema versions.
-If an index needs a new shape, the old projection is dropped and rebuilt from canonical records.
+If an index or projection shape changes, it is dropped and rebuilt from canonical records.
 Adapter version changes create new resolutions, parses, classifications, and validations alongside the old ones rather than replacing them.
+
+The SQLite store sits behind the store interface so a future multi-user server can provide a PostgreSQL-backed implementation of the same append-only record envelope when operational needs justify it; the embedded SQLite store remains the default local backend.
 
 ## 6. Subsystem implementation
 
 ### 6.1 Corpus record store
 
-`packages/store` defines `AuthoritativeRecordStore` (append and read by ID/kind/scan), `DerivedResultStore` (get/put/evict cache entries), and the Postgres implementations with SQL migrations.
+`packages/store` defines `AuthoritativeRecordStore` (append and read by ID/kind/scan), the local artefact store, and the SQLite implementations with forward-only migrations.
 It exposes no legal interpretation, no time rules, and no diff logic.
-Integration tests run against a real PostgreSQL instance, not a mock, and verify insert-only behavior, role privileges, hash checks, projection rebuilds, and migration upgrades.
+Integration tests run against temporary SQLite database files and artefact directories, verifying insert-only triggers, hash checks, transactions, migration upgrades, and projection rebuilds.
 
 ### 6.2 Source intake
 
@@ -228,9 +238,9 @@ It is adapter-driven: it calls the selected adapter to classify artefacts, extra
 Source intake never synthesizes a `Text version` from change instructions, never turns an editorial compilation into enacted text, and never performs editorial consolidation.
 Rejected or uncertain candidates remain explicit validation findings or partial/unresolved records rather than being silently dropped or repaired.
 
-`apps/intake-cli` provides explicit operator commands for:
+The first-slice CLI (or a companion operator command in `apps/cli`) provides explicit intake commands for:
 capturing an artefact and its metadata; extracting and validating a capture against an adapter version; inspecting validation findings; and appending validated record sets.
-The CLI is a batch tool, not a public service.
+Intake is a batch/local operation, not a public service.
 Tests use checked-in fixture artefacts plus synthetic official-source fixtures; CI never depends on live government portals.
 
 ### 6.3 Derived reading services
@@ -243,8 +253,7 @@ The service:
 - expands `Query position` date-only inputs using the pinned adapter boundary and calendar assumptions, recording those assumptions;
 - selects authoritative `Text versions` and `Legal changes`, applies adapter-owned effectivity rules through the adapter contract, and preserves conflicts, partiality, suspension, conditions, and unknown states;
 - returns statuses, applied and considered changes, sources, assumptions, completeness, and provenance with the reading;
-- never writes to authoritative records, never fabricates missing authoritative versions, and marks any computed text state as a `Derived materialization`;
-- caches only complete derived results under input and rule hashes in `DerivedResultStore` when enabled.
+- never writes to authoritative records, never fabricates missing authoritative versions, and marks any computed text state as a `Derived materialization`.
 
 Reading tests cover partial versions, retroactive changes, pending commencement, conflicting same-date changes, missing coverage, unresolved references, and absence-of-evidence cases.
 A view that cannot establish repeal reports unknown or not covered, never repealed or "no change".
@@ -260,16 +269,23 @@ The service returns complete results independent of presentation; presentation m
 
 Comparison tests cover renumbering, movement, split and merge, cross-instrument lineage, partial states, unknown coverage, policy-pinned normalization, and material differences that must not be suppressed.
 
-### 6.5 Reader presentation and HTTP surface
+### 6.5 Back/front contract, client, and CLI presentation
 
-`apps/server` is a thin Fastify JSON API and composition root.
-It wires adapters, services, and stores, validates requests against `packages/api-contract`, and returns complete service results.
-It does not reimplement reading, comparison, provenance, or validation logic.
+`packages/client-contract` defines the complete front/back seam without choosing a transport.
+It exposes operation inputs and result DTOs for selection, readings, and comparisons, including provenance, completeness, conflicts, uncertainty, and explicit derived markers.
+It does not depend on core, services, storage, or a UI framework.
 
-`apps/reader` is a server-rendered React application using React Router framework mode on Node.
-It fetches typed responses through `api-contract`, renders shareable URLs that state the selection, `Query position`, comparison workflow, and options, and owns layout, side-by-side versus inline display, context sizing, collapse/expand, visual highlighting, export, and wording.
-It never imports core, adapters, services, or storage and never recomputes legal semantics or omits findings from the underlying result.
-Both first-slice workflows — reading text in force and between-dates comparison — are implemented through these interfaces; later proposal and change-history workflows reuse the same pattern.
+`packages/local-client` implements `DifflawClient` in process by composing `reading`, `comparison`, the SQLite store, and registered adapters.
+It is the only backend-facing package the CLI needs at its composition root.
+A future HTTP server will expose the same DTO shapes over a versioned transport, and a future HTTP client will implement `DifflawClient` without moving computation into the frontend.
+
+`packages/presentation` turns contract DTOs into reader view models and terminal output blocks: headings, provision hierarchy, marked text changes, context, provenance/completeness notices, and wording.
+It owns layout, context sizing, collapse/expand, visual highlighting, and export formatting, and never aligns provisions, resolves references, applies temporal rules, or drops findings from a comparison result.
+
+`apps/cli` is the first frontend.
+It parses arguments, opens the local data directory, composes `local-client`, invokes `DifflawClient` operations, and renders through `presentation`.
+It implements the first-slice workflows — reading text at a chosen time and comparing two dates — without HTTP, HTML, browser tooling, authentication, routing, server-rendered pages, or deployment infrastructure.
+The CLI does not import core, adapters, or backend services outside its composition root.
 
 ## 7. Provenance, versioning, and validation in practice
 
@@ -295,44 +311,46 @@ Testing is layered so each invariant has the cheapest reliable home:
 - **Core unit and property tests (Vitest + fast-check):** identity opacity and uniqueness, immutable constructors, structured content round-trip, reference unresolved states, lineage rules, temporal assertion separation, proposal/enacted separation, and diff finding completeness. Core tests run without Node I/O or database.
 - **Adapter contract and golden tests:** a reusable conformance suite plus Brazilian fixtures for vocabulary mappings, structure and citation parse/render round trips, temporal resolution rules, editorial/correction classifications, validation rule IDs, and comparison policies. Golden fixtures pin adapter and rule versions.
 - **Reading and comparison golden tests:** deterministic cases built from fixture records covering partial versions, retroactive and delayed effects, ambiguity/conflicts, identity-preserving renumbering/movement, split/merge lineage, hypothetical readings, and incomplete coverage.
-- **Store integration tests:** real PostgreSQL with migrations, append-only privileges/triggers, hash verification, projection rebuild, derived-cache eviction and recomputation, and migration from the previous schema version.
-- **API contract tests:** request/response schema validation, versioned endpoints, explicit error states for incomplete or conflicting results, and no endpoint that converts derived results into authoritative records.
-- **Reader end-to-end tests (Playwright):** first-slice point-in-time reading and between-dates comparison, shareable URLs, deep links, accessibility basics, and presentation collapse/highlight behavior without semantic recomputation.
-- **Architecture tests:** dependency-cruiser rules enforce the package graph; a test asserts no Brazilian term or rule ID appears in `packages/core`, no authoritative write port accepts derived kinds, and `apps/reader` has no domain-package imports.
+- **Store integration tests:** temporary SQLite files and artefact directories verifying append-only triggers, hash verification, transactions, migration upgrades, and content-addressed artefact immutability.
+- **Client contract tests:** local-client request/result DTO validation, complete result metadata, explicit derived markers, and no operation that converts derived results into authoritative records.
+- **Presentation and CLI tests:** snapshot tests for terminal reading and diff output using fixture contract results, verifying that presentation preserves every finding and distinguishes derived output; CLI smoke tests run against a temporary data directory.
+- **Architecture tests:** dependency-cruiser rules enforce the package graph; a test asserts no Brazilian term or rule ID appears in `packages/core`, no authoritative write port accepts derived kinds, `packages/presentation` depends only on `client-contract`, and `apps/cli` does not import backend packages outside its composition root.
 - **Test data hygiene:** official-source fixtures record their capture and licence/provenance metadata; network access to live official sources is excluded from CI.
+
+Browser end-to-end tests, HTTP contract tests, and server deployment tests are deferred until the web transport phase.
 
 ## 9. Repository scaffolding, tooling, and CI
 
-Implementation starts by adding root `package.json`, `pnpm-workspace.yaml`, `tsconfig.base.json`, `tsconfig.json` project references, `biome.json`, `dependency-cruiser.cjs`, `vitest.config.ts`, `playwright.config.ts`, `compose.yaml` for local PostgreSQL, and `.github/workflows/ci.yml`.
+Implementation starts by adding root `package.json`, `pnpm-workspace.yaml`, `tsconfig.base.json`, `tsconfig.json` project references, `biome.json`, `dependency-cruiser.cjs`, `vitest.config.ts`, `.gitignore` entries for local data directories, and `.github/workflows/ci.yml`.
 Each package gets its own `package.json` with explicit dependencies matching the allowed graph and exports only its public surface.
+Local use requires only Node.js, `pnpm`, and a writable data directory; no Docker, PostgreSQL, web server, or browser installation is required.
 
 Standard workspace scripts:
 
 - `pnpm lint` and `pnpm format:check` via Biome;
 - `pnpm typecheck` via `tsc --build`;
-- `pnpm test` for unit, property, fixture, and architecture tests;
-- `pnpm test:integration` for real PostgreSQL integration tests;
-- `pnpm test:e2e` for Playwright reader tests;
+- `pnpm test` for unit, property, fixture, store, CLI, and architecture tests;
 - `pnpm build` for all packages and apps;
-- `pnpm db:migrate` and `pnpm db:check` for local migrations and migration verification.
+- `pnpm db:migrate` and `pnpm db:check` for local SQLite migrations and migration verification;
+- `pnpm cli -- ...` for local CLI development.
 
-CI runs format/lint, typecheck, boundary checks, unit/property/golden tests, Postgres integration tests, build, and Playwright tests in separate jobs with dependency caching.
+CI runs format/lint, typecheck, boundary checks, unit/property/golden tests, SQLite integration tests, build, and CLI smoke tests.
+CI needs no service containers or external network access.
 The migration job verifies fresh migration and upgrade from the previous migration state.
-Dependabot or equivalent dependency update automation is enabled for runtime and tooling dependencies.
-
-`apps/intake-cli` and local development use the same package interfaces as production; no separate schema or semantic path is introduced for development.
 
 ## 10. Delivery sequence
 
 The plan follows the roadmap and keeps the first vertical slice narrow:
 
-1. **Repository scaffolding:** workspace, tooling, CI, local Postgres, dependency rules, empty package boundaries.
+1. **Repository scaffolding:** workspace, tooling, CI, SQLite data directory conventions, dependency rules, empty package boundaries.
 2. **Core model and serialization:** core types, constructors, validators, canonical encoding/hashing, provenance envelopes, schema versions, property tests.
 3. **Adapter contract and `br` `0.1.0` mapping:** contract types, conformance suite, Brazilian rules and fixtures, validator and citation/temporal/policy tests.
-4. **Store and migrations:** append-only PostgreSQL schema, artefact store, projection rebuilds, derived cache, integration tests.
-5. **Source intake:** capture/provenance CLI, fixture-backed Brazilian Constitution/ADCT and declared federal-law ingestion, validation findings, coverage declarations; compiled texts and non-authoritative sources remain classified and caveated.
+4. **SQLite store and artefact store:** append-only schema and triggers, forward-only migrations, local content-addressed artefacts, integration tests.
+5. **Source intake:** capture/provenance commands, fixture-backed Brazilian Constitution/ADCT and declared federal-law ingestion, validation findings, coverage declarations; compiled texts and non-authoritative sources remain classified and caveated.
 6. **Derived reading:** selection and reference resolution, point-in-time views with statuses/provenance/completeness, derived materializations as non-authoritative outputs.
 7. **Comparison:** complete diffs aligned by identity/lineage with pinned comparison policies, then change history and explanations in later roadmap phases.
-8. **Reader and API:** first-slice server-rendered reading and between-dates workflows over the JSON API, followed by proposals and machine-consumable surfaces through the same service layer.
+8. **Local CLI frontend:** transport-neutral client contract, local in-process client, pure presentation package, first-slice reading and between-dates CLI workflows.
+
+Later phases add proposals, machine-consumable surfaces, and eventually an HTTP server with a web reader implementing the existing `DifflawClient` seam over the same backend services.
 
 Each stage lands with its tests, provenance/version behavior, and any ADR updates before the next stage depends on it.
