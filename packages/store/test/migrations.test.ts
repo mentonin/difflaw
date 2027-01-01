@@ -65,17 +65,17 @@ describe('SQLite migration scaffolding', () => {
     const databasePath = join(makeTempDir(), 'data', DATABASE_FILENAME);
 
     const firstRun = migrateDatabase(databasePath, DEFAULT_MIGRATIONS_DIR);
-    expect(firstRun.applied).toEqual(['0001_baseline']);
+    expect(firstRun.applied).toEqual(['0001_baseline', '0002_authoritative-records']);
     expect(firstRun.alreadyApplied).toEqual([]);
     expect(existsSync(databasePath)).toBe(true);
 
     const secondRun = migrateDatabase(databasePath, DEFAULT_MIGRATIONS_DIR);
     expect(secondRun.applied).toEqual([]);
-    expect(secondRun.alreadyApplied).toEqual(['0001_baseline']);
+    expect(secondRun.alreadyApplied).toEqual(['0001_baseline', '0002_authoritative-records']);
 
     const check = checkDatabase(databasePath, DEFAULT_MIGRATIONS_DIR);
     expect(check.ok).toBe(true);
-    expect(check.applied).toEqual(['0001_baseline']);
+    expect(check.applied).toEqual(['0001_baseline', '0002_authoritative-records']);
     expect(check.pending).toEqual([]);
     expect(check.errors).toEqual([]);
   });
