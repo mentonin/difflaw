@@ -47,7 +47,7 @@ They are not transport schemas or TypeScript types; `client-contract` owns concr
 | --- | --- | --- |
 | Selection and scope | Selected **Legal instrument**, derived selection, or **Provision** subtree; adapter-rendered **Citations** where available | Show selection and scope; pass raw selection inputs through without resolving them; surface ambiguous or unresolved selections without guessing |
 | **Query positions** | Explicit **Legal time** input for each endpoint, plus any adapter-supplied interpretation assumptions | Show each query position; in a **Diff**, keep base and result query positions distinct |
-| Derived state | Whether the result is a **Point-in-time view**, **Derived materialization**, **Diff**, or a **Hypothetical reading** supplied by a later workflow, and where derivation applies | Mark derived state visibly; never present derived output as authoritative text |
+| Derived state | Whether the result is a **Point-in-time view**, **Derived materialization**, **Diff**, or a **Hypothetical reading** supplied by a later workflow, and where derivation applies | Mark derived state visibly and state that it is not authoritative law; never present derived output as authoritative text |
 | Content and structure | Structured content blocks, adapter-rendered **Citations**, and headings in scope | Render content in document order while preserving block distinctions such as headings, paragraphs, quotes, tables, and notes |
 | Provision statuses and conditions | In-force or non-ordinary states supplied by the reading service, including not yet commenced, ended, repealed, conditional, suspended, partial, conflicted, unknown, or not covered, plus unresolved **References** | Leave ordinary in-force Provisions unannotated; mark non-ordinary states and conditions inline where they apply; never derive a status from absence |
 | **Diff** result | Complete comparison over scope: aligned identity pairs, unmatched Provisions on each side, unchanged content, text changes, label, renumbering, placement, movement, and **Provision lineage** findings, ambiguous or unresolved pairings, inferred hints, and the pinned **Comparison policy** | Preserve every finding and its distinct kind; never flatten structural or lineage findings into plain text differences; label inferred hints as hints; keep unmatched Provisions separate from aligned Provisions |
@@ -176,8 +176,8 @@ The instrument name and citations (for example `Synthetic Charter` and `S1`) are
 $ difflaw read "Synthetic Charter" --at 2025-06-01
 Reading: Synthetic Charter
 Query position: 2025-06-01
-Derived: Point-in-time view · Coverage: no gaps declared
-Provenance: 1 Official source · 1 assumption · pinned inputs recorded (use --provenance for detail)
+Derived: Point-in-time view — not authoritative law · Coverage: no gaps declared
+Provenance: 1 Official source · 1 assumption · pinned inputs recorded
 
 [S1] This Synthetic Charter is a fixture used only to illustrate reading output.
 
@@ -190,8 +190,8 @@ Provenance: 1 Official source · 1 assumption · pinned inputs recorded (use --p
 $ difflaw read "Synthetic Charter" --provision S3-S6 --at 2025-06-01
 Reading: Synthetic Charter · Scope: S3–S6
 Query position: 2025-06-01
-Derived: Point-in-time view with Derived materialization · Coverage: incomplete
-Provenance: 1 Official source · 2 assumptions · pinned inputs recorded (use --provenance for detail)
+Derived: Point-in-time view with Derived materialization — not authoritative law · Coverage: incomplete
+Provenance: 1 Official source · 2 assumptions · pinned inputs recorded
 Warning: Coverage is incomplete; absent evidence is unknown or not covered, not "no changes".
 
 [S3] A synthetic provision assembled from available Text versions and Legal changes.
@@ -211,8 +211,8 @@ Warning: Coverage is incomplete; absent evidence is unknown or not covered, not 
 $ difflaw read "Synthetic Charter" --provision S7-S10 --at 2025-06-01
 Reading: Synthetic Charter · Scope: S7–S10
 Query position: 2025-06-01
-Derived: Point-in-time view · Coverage: incomplete
-Provenance: 2 Official sources · 2 assumptions · pinned inputs recorded (use --provenance for detail)
+Derived: Point-in-time view — not authoritative law · Coverage: incomplete
+Provenance: 2 Official sources · 2 assumptions · pinned inputs recorded
 Uncertainty: conflicting temporal assertions · unresolved Reference
 Warning: Coverage is incomplete; absent evidence is unknown or not covered, not "no changes".
 
@@ -229,7 +229,7 @@ Warning: Coverage is incomplete; absent evidence is unknown or not covered, not 
 
 ```text
 $ difflaw read "Synthetic Charter" --at 2025-06-01 --minimal
-Synthetic Charter · 2025-06-01 · Point-in-time view · Coverage: incomplete
+Synthetic Charter · 2025-06-01 · Point-in-time view — not authoritative law · Coverage: incomplete
 Warning: Coverage is incomplete; absent evidence is unknown or not covered, not "no changes".
 
 [S1] This Synthetic Charter is a fixture used only to illustrate reading output.
@@ -244,8 +244,8 @@ $ difflaw diff "Synthetic Charter" --from 2024-01-01 --to 2025-06-01
 Diff: Synthetic Charter
 Base Query position: 2024-01-01 (Point-in-time view)
 Result Query position: 2025-06-01 (Point-in-time view)
-Derived: Diff · Coverage: no gaps declared
-Provenance: 2 Official sources · 2 assumptions · Comparison policy: synthetic-policy 1.0 · pinned inputs recorded (use --provenance for detail)
+Derived: Diff — not authoritative law · Coverage: no gaps declared
+Provenance: 2 Official sources · 2 assumptions · Comparison policy: synthetic-policy 1.0 · pinned inputs recorded
 
 ... 2 unchanged Provisions (S1–S2) ...
 
@@ -300,8 +300,8 @@ $ difflaw diff "Synthetic Charter" --from 2024-01-01 --to 2025-06-01 --all
 Diff: Synthetic Charter
 Base Query position: 2024-01-01 (Point-in-time view)
 Result Query position: 2025-06-01 (Point-in-time view)
-Derived: Diff · Coverage: no gaps declared
-Provenance: 2 Official sources · 2 assumptions · Comparison policy: synthetic-policy 1.0 · pinned inputs recorded (use --provenance for detail)
+Derived: Diff — not authoritative law · Coverage: no gaps declared
+Provenance: 2 Official sources · 2 assumptions · Comparison policy: synthetic-policy 1.0 · pinned inputs recorded
 
 [S1] This Synthetic Charter is a fixture used only to illustrate reading output.
 
@@ -329,8 +329,8 @@ $ difflaw diff "Synthetic Charter" --from 2024-01-01 --to 2025-06-01
 Diff: Synthetic Charter
 Base Query position: 2024-01-01 (Point-in-time view)
 Result Query position: 2025-06-01 (Point-in-time view with Derived materialization)
-Derived: Diff · Coverage: incomplete
-Provenance: 2 Official sources · 2 assumptions · Comparison policy: synthetic-policy 1.0 · pinned inputs recorded (use --provenance for detail)
+Derived: Diff — not authoritative law · Coverage: incomplete
+Provenance: 2 Official sources · 2 assumptions · Comparison policy: synthetic-policy 1.0 · pinned inputs recorded
 Warning: Coverage is incomplete; absent evidence is unknown or not covered, not "no changes".
 
 [S3]
@@ -347,7 +347,7 @@ Warning: Coverage is incomplete; absent evidence is unknown or not covered, not 
 
 ```text
 $ difflaw diff "Synthetic Charter" --from 2024-01-01 --to 2025-06-01 --minimal
-Synthetic Charter · 2024-01-01 -> 2025-06-01 · Diff · Coverage: incomplete
+Synthetic Charter · 2024-01-01 -> 2025-06-01 · Diff — not authoritative law · Coverage: incomplete
 Warning: Coverage is incomplete; absent evidence is unknown or not covered, not "no changes".
 [S3]
 - An old synthetic sentence.
@@ -365,8 +365,8 @@ The section lists sources, assumptions, and pinned inputs while keeping the comp
 $ difflaw read "Synthetic Charter" --provision S2 --at 2025-06-01 --provenance
 Reading: Synthetic Charter · Scope: S2
 Query position: 2025-06-01
-Derived: Point-in-time view · Coverage: no gaps declared
-Provenance: 1 Official source · 1 assumption · pinned inputs recorded (use --provenance for detail)
+Derived: Point-in-time view — not authoritative law · Coverage: no gaps declared
+Provenance: 1 Official source · 1 assumption · pinned inputs recorded
 
 [S2] Every notice under this Charter must be written.
 
@@ -389,8 +389,8 @@ $ difflaw diff "Synthetic Charter" --from 2024-01-01 --to 2025-06-01 --provenanc
 Diff: Synthetic Charter
 Base Query position: 2024-01-01 (Point-in-time view)
 Result Query position: 2025-06-01 (Point-in-time view)
-Derived: Diff · Coverage: no gaps declared
-Provenance: 2 Official sources · 2 assumptions · Comparison policy: synthetic-policy 1.0 · pinned inputs recorded (use --provenance for detail)
+Derived: Diff — not authoritative law · Coverage: no gaps declared
+Provenance: 2 Official sources · 2 assumptions · Comparison policy: synthetic-policy 1.0 · pinned inputs recorded
 
 [S3]
   First unchanged context line.
