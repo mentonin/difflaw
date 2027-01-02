@@ -53,7 +53,10 @@ function seedDataDir(dataDir: string): void {
         recordId: () => createRecordId(next()),
       },
     });
-    intake.ingestFixtureDirectory(FIXTURE_DIR);
+    const captured = intake.capture(resolve(FIXTURE_DIR, 'capture.json'));
+    const validated = intake.validate(captured.captureId);
+    expect(validated.findingCounts.error).toBe(0);
+    intake.append(captured.captureId);
   } finally {
     store.close();
   }
