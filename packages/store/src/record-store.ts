@@ -2,7 +2,6 @@ import { DatabaseSync } from 'node:sqlite';
 import {
   canonicalJson,
   createRecordId,
-  type AdapterProvenance,
   type CaptureMetadata,
   type OfficialSource,
   type RecordId,
@@ -32,24 +31,20 @@ export interface CaptureDraft {
   readonly sha256: string;
   readonly source: OfficialSource;
   readonly capture: CaptureMetadata;
-  readonly adapter: AdapterProvenance;
 }
 
 export interface ArtefactCaptureRecord extends CaptureDraft {
+  readonly contentHash: string;
   readonly recordedAt: string;
 }
 
 export interface AuthoritativeRecordStore {
   append(draft: AuthoritativeRecordDraft): AuthoritativeRecord;
-  appendCaptureAndRecords(
-    capture: CaptureDraft,
-    drafts: ReadonlyArray<AuthoritativeRecordDraft>,
-  ): {
-    readonly capture: ArtefactCaptureRecord;
-    readonly records: ReadonlyArray<AuthoritativeRecord>;
-  };
+  appendMany(drafts: ReadonlyArray<AuthoritativeRecordDraft>): ReadonlyArray<AuthoritativeRecord>;
+  appendCapture(draft: CaptureDraft): ArtefactCaptureRecord;
   readById(id: string): AuthoritativeRecord | null;
   listByKind(kind: string): ReadonlyArray<AuthoritativeRecord>;
+  readCaptureById(id: string): ArtefactCaptureRecord | null;
   listCaptures(): ReadonlyArray<ArtefactCaptureRecord>;
   close(): void;
 }
@@ -66,10 +61,20 @@ interface RecordRow {
 interface CaptureRow {
   id: string;
   sha256: string;
+  content_hash: string;
   source_json: string;
   capture_json: string;
-  adapter_json: string;
   recorded_at: string;
+}
+
+function captureContentHash(draft: CaptureDraft): string {
+  return sha256Hex(
+    canonicalJson({
+      sha256: draft.sha256,
+      source: draft.source,
+      capture: draft.capture,
+    }),
+  );
 }
 
 export class SqliteLocalStore implements AuthoritativeRecordStore {
@@ -113,37 +118,38 @@ export class SqliteLocalStore implements AuthoritativeRecordStore {
   }
 
   private insertCapture(draft: CaptureDraft, recordedAt: string): ArtefactCaptureRecord {
+    const contentHash = captureContentHash(draft);
     this.db
       .prepare(
-        `INSERT INTO artefact_captures (id, sha256, source_json, capture_json, adapter_json, recorded_at)
+        `INSERT INTO source_captures (id, sha256, content_hash, source_json, capture_json, recorded_at)
          VALUES (?, ?, ?, ?, ?, ?)`,
       )
       .run(
         draft.id,
         draft.sha256,
+        contentHash,
         JSON.stringify(draft.source),
         JSON.stringify(draft.capture),
-        JSON.stringify(draft.adapter),
         recordedAt,
       );
-    return { ...draft, recordedAt };
+    return { ...draft, contentHash, recordedAt };
   }
 
   append(draft: AuthoritativeRecordDraft): AuthoritativeRecord {
     return this.transaction((recordedAt) => this.insertRecord(draft, recordedAt));
   }
 
-  appendCaptureAndRecords(
-    capture: CaptureDraft,
-    drafts: ReadonlyArray<AuthoritativeRecordDraft>,
-  ): {
-    readonly capture: ArtefactCaptureRecord;
-    readonly records: ReadonlyArray<AuthoritativeRecord>;
-  } {
-    return this.transaction((recordedAt) => ({
-      capture: this.insertCapture(capture, recordedAt),
-      records: drafts.map((draft) => this.insertRecord(draft, recordedAt)),
-    }));
+  appendMany(drafts: ReadonlyArray<AuthoritativeRecordDraft>): ReadonlyArray<AuthoritativeRecord> {
+    if (drafts.length === 0) {
+      return [];
+    }
+    return this.transaction((recordedAt) =>
+      drafts.map((draft) => this.insertRecord(draft, recordedAt)),
+    );
+  }
+
+  appendCapture(draft: CaptureDraft): ArtefactCaptureRecord {
+    return this.transaction((recordedAt) => this.insertCapture(draft, recordedAt));
   }
 
   private rowToRecord(row: RecordRow): AuthoritativeRecord {
@@ -159,6 +165,21 @@ export class SqliteLocalStore implements AuthoritativeRecordStore {
       contentHash: row.content_hash,
       recordedAt: row.recorded_at,
     };
+  }
+
+  private rowToCapture(row: CaptureRow): ArtefactCaptureRecord {
+    const source = JSON.parse(row.source_json) as OfficialSource;
+    const capture = JSON.parse(row.capture_json) as CaptureMetadata;
+    const draft: CaptureDraft = {
+      id: createRecordId(row.id),
+      sha256: row.sha256,
+      source,
+      capture,
+    };
+    if (captureContentHash(draft) !== row.content_hash) {
+      throw new Error(`Stored capture content hash mismatch: ${row.id}`);
+    }
+    return { ...draft, contentHash: row.content_hash, recordedAt: row.recorded_at };
   }
 
   readById(id: string): AuthoritativeRecord | null {
@@ -181,21 +202,24 @@ export class SqliteLocalStore implements AuthoritativeRecordStore {
     return rows.map((row) => this.rowToRecord(row));
   }
 
+  readCaptureById(id: string): ArtefactCaptureRecord | null {
+    const row = this.db
+      .prepare(
+        `SELECT id, sha256, content_hash, source_json, capture_json, recorded_at
+         FROM source_captures WHERE id = ?`,
+      )
+      .get(id) as CaptureRow | undefined;
+    return row ? this.rowToCapture(row) : null;
+  }
+
   listCaptures(): ReadonlyArray<ArtefactCaptureRecord> {
     const rows = this.db
       .prepare(
-        `SELECT id, sha256, source_json, capture_json, adapter_json, recorded_at
-         FROM artefact_captures ORDER BY rowid ASC`,
+        `SELECT id, sha256, content_hash, source_json, capture_json, recorded_at
+         FROM source_captures ORDER BY rowid ASC`,
       )
       .all() as unknown as CaptureRow[];
-    return rows.map((row) => ({
-      id: createRecordId(row.id),
-      sha256: row.sha256,
-      source: JSON.parse(row.source_json) as OfficialSource,
-      capture: JSON.parse(row.capture_json) as CaptureMetadata,
-      adapter: JSON.parse(row.adapter_json) as AdapterProvenance,
-      recordedAt: row.recorded_at,
-    }));
+    return rows.map((row) => this.rowToCapture(row));
   }
 
   close(): void {

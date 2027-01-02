@@ -4,7 +4,6 @@ import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
-  createAdapterProvenance,
   createCaptureMetadata,
   createOfficialSource,
   createRecordId,
@@ -38,14 +37,10 @@ function captureDraft(id: string, sha256: string) {
     }),
     capture: createCaptureMetadata({
       retrievedAt: '2026-01-15T12:00:00.000Z',
-      sourceUrl: 'https://synthetic.invalid/dou/001',
+      origin: 'https://synthetic.invalid/dou/001',
       mediaType: 'text/html',
       artefactSha256: sha256,
-    }),
-    adapter: createAdapterProvenance({
-      adapterId: 'br',
-      adapterVersion: '0.1.0',
-      ruleIds: ['E-BR-05'],
+      extractionTooling: { name: 'difflaw-html-extractor', version: '0.1.0' },
     }),
   };
 }
@@ -85,15 +80,15 @@ describe('append-only authoritative record store', () => {
       schemaVersion: RECORD_SCHEMA_VERSION,
       payload: { id: 'version-1' },
     });
-    store.appendCaptureAndRecords(captureDraft('capture-1', 'a'.repeat(64)), []);
+    store.appendCapture(captureDraft('capture-1', 'a'.repeat(64)));
     store.close();
 
     const db = new DatabaseSync(join(dataDir, 'difflaw.sqlite'));
     try {
       expect(() => db.exec("UPDATE records SET kind = 'changed'")).toThrow(/append-only/);
       expect(() => db.exec('DELETE FROM records')).toThrow(/append-only/);
-      expect(() => db.exec('UPDATE artefact_captures SET sha256 = NULL')).toThrow(/append-only/);
-      expect(() => db.exec('DELETE FROM artefact_captures')).toThrow(/append-only/);
+      expect(() => db.exec('UPDATE source_captures SET sha256 = NULL')).toThrow(/append-only/);
+      expect(() => db.exec('DELETE FROM source_captures')).toThrow(/append-only/);
       expect(() =>
         db.exec(
           "INSERT INTO records (id, kind, schema_version, payload, content_hash, recorded_at) VALUES ('x', '', 0, '{}', 'h', 't')",
@@ -104,12 +99,35 @@ describe('append-only authoritative record store', () => {
     }
   });
 
-  it('rolls back capture and records atomically when a record fails', () => {
+  it('verifies capture content hashes on read', () => {
+    const dataDir = join(makeTempDir(), 'data');
+    const store = openLocalStore(dataDir);
+    const capture = store.appendCapture(captureDraft('capture-1', 'a'.repeat(64)));
+    expect(capture.contentHash).toMatch(/^[0-9a-f]{64}$/);
+    expect(store.readCaptureById('capture-1')).toEqual(capture);
+    store.close();
+
+    const db = new DatabaseSync(join(dataDir, 'difflaw.sqlite'));
+    try {
+      db.exec('DROP TRIGGER source_captures_reject_update');
+      db.exec("UPDATE source_captures SET capture_json = '{}'");
+    } finally {
+      db.close();
+    }
+    const reopened = openLocalStore(dataDir);
+    try {
+      expect(() => reopened.readCaptureById('capture-1')).toThrow(/content hash mismatch/);
+    } finally {
+      reopened.close();
+    }
+  });
+
+  it('rolls back multi-record appends atomically when a record fails', () => {
     const dataDir = join(makeTempDir(), 'data');
     const store = openLocalStore(dataDir);
     try {
       expect(() =>
-        store.appendCaptureAndRecords(captureDraft('capture-1', 'b'.repeat(64)), [
+        store.appendMany([
           {
             id: createRecordId('record-1'),
             kind: 'legal_instrument',
@@ -126,9 +144,34 @@ describe('append-only authoritative record store', () => {
       ).toThrow();
       expect(store.listByKind('legal_instrument')).toEqual([]);
       expect(store.listByKind('text_version')).toEqual([]);
-      expect(store.listCaptures()).toEqual([]);
     } finally {
       store.close();
+    }
+  });
+
+  it('verifies record payload content hashes on read', () => {
+    const dataDir = join(makeTempDir(), 'data');
+    const store = openLocalStore(dataDir);
+    store.append({
+      id: createRecordId('record-1'),
+      kind: 'text_version',
+      schemaVersion: RECORD_SCHEMA_VERSION,
+      payload: { id: 'version-1', text: 'original' },
+    });
+    store.close();
+
+    const db = new DatabaseSync(join(dataDir, 'difflaw.sqlite'));
+    try {
+      db.exec('DROP TRIGGER records_reject_update');
+      db.exec('UPDATE records SET payload = \'{"id":"version-1","text":"tampered"}\'');
+    } finally {
+      db.close();
+    }
+    const reopened = openLocalStore(dataDir);
+    try {
+      expect(() => reopened.readById('record-1')).toThrow(/content hash mismatch/);
+    } finally {
+      reopened.close();
     }
   });
 

@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
@@ -65,17 +65,29 @@ describe('SQLite migration scaffolding', () => {
     const databasePath = join(makeTempDir(), 'data', DATABASE_FILENAME);
 
     const firstRun = migrateDatabase(databasePath, DEFAULT_MIGRATIONS_DIR);
-    expect(firstRun.applied).toEqual(['0001_baseline', '0002_authoritative-records']);
+    expect(firstRun.applied).toEqual([
+      '0001_baseline',
+      '0002_authoritative-records',
+      '0003_staged-intake',
+    ]);
     expect(firstRun.alreadyApplied).toEqual([]);
     expect(existsSync(databasePath)).toBe(true);
 
     const secondRun = migrateDatabase(databasePath, DEFAULT_MIGRATIONS_DIR);
     expect(secondRun.applied).toEqual([]);
-    expect(secondRun.alreadyApplied).toEqual(['0001_baseline', '0002_authoritative-records']);
+    expect(secondRun.alreadyApplied).toEqual([
+      '0001_baseline',
+      '0002_authoritative-records',
+      '0003_staged-intake',
+    ]);
 
     const check = checkDatabase(databasePath, DEFAULT_MIGRATIONS_DIR);
     expect(check.ok).toBe(true);
-    expect(check.applied).toEqual(['0001_baseline', '0002_authoritative-records']);
+    expect(check.applied).toEqual([
+      '0001_baseline',
+      '0002_authoritative-records',
+      '0003_staged-intake',
+    ]);
     expect(check.pending).toEqual([]);
     expect(check.errors).toEqual([]);
   });
@@ -117,6 +129,43 @@ describe('SQLite migration scaffolding', () => {
       db.close();
     }
     expect(checkDatabase(databasePath, migrationsDir).ok).toBe(true);
+  });
+
+  it('upgrades a database created at the previous migration state to staged intake', () => {
+    const root = makeTempDir();
+    const migrationsDir = join(root, 'migrations');
+    mkdirSync(migrationsDir);
+    copyFileSync(
+      join(DEFAULT_MIGRATIONS_DIR, '0001_baseline.sql'),
+      join(migrationsDir, '0001_baseline.sql'),
+    );
+    copyFileSync(
+      join(DEFAULT_MIGRATIONS_DIR, '0002_authoritative-records.sql'),
+      join(migrationsDir, '0002_authoritative-records.sql'),
+    );
+    const databasePath = join(root, 'difflaw.sqlite');
+    expect(migrateDatabase(databasePath, migrationsDir).applied).toEqual([
+      '0001_baseline',
+      '0002_authoritative-records',
+    ]);
+
+    copyFileSync(
+      join(DEFAULT_MIGRATIONS_DIR, '0003_staged-intake.sql'),
+      join(migrationsDir, '0003_staged-intake.sql'),
+    );
+    const upgrade = migrateDatabase(databasePath, migrationsDir);
+    expect(upgrade.applied).toEqual(['0003_staged-intake']);
+    expect(upgrade.alreadyApplied).toEqual(['0001_baseline', '0002_authoritative-records']);
+    const db = new DatabaseSync(databasePath);
+    try {
+      const tables = db
+        .prepare("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name")
+        .all() as Array<{ name: string }>;
+      expect(tables.map((table) => table.name)).toContain('source_captures');
+      expect(tables.map((table) => table.name)).toContain('records');
+    } finally {
+      db.close();
+    }
   });
 
   it('detects missing databases and modified applied migrations', () => {
