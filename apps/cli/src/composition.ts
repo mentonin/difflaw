@@ -10,9 +10,10 @@ export interface ReaderCliIo {
 
 function parseReadArgs(
   args: ReadonlyArray<string>,
-): { readonly selection: string; readonly at: string } | string {
+): { readonly selection: string; readonly at: string; readonly provision?: string } | string {
   let selection: string | null = null;
   let at: string | null = null;
+  let provision: string | null = null;
   for (let index = 0; index < args.length; index += 1) {
     const arg = args[index] as string;
     if (arg === '--at') {
@@ -24,6 +25,18 @@ function parseReadArgs(
         return '--at may be given only once';
       }
       at = value;
+      index += 1;
+      continue;
+    }
+    if (arg === '--provision') {
+      const value = args[index + 1];
+      if (!value || value.startsWith('-')) {
+        return 'Missing reference value after --provision';
+      }
+      if (provision !== null) {
+        return '--provision may be given only once';
+      }
+      provision = value;
       index += 1;
       continue;
     }
@@ -41,7 +54,7 @@ function parseReadArgs(
   if (!at) {
     return 'Missing required --at <date> option';
   }
-  return { selection, at };
+  return provision === null ? { selection, at } : { selection, at, provision };
 }
 
 export async function runReaderCli(
@@ -77,6 +90,7 @@ export async function runReaderCli(
     const result = await client.readPointInTime({
       selection: parsed.selection,
       queryPosition: parsed.at,
+      ...(parsed.provision !== undefined ? { provision: parsed.provision } : {}),
     });
     stdout(renderPointInTimeReading(result));
     return 0;

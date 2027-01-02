@@ -1,3 +1,8 @@
+## Project stage
+
+The project is unreleased.
+Do not preserve backward compatibility for its own sake: change record schemas, adapter versions, DTOs, CLI shapes, and fixtures freely when a better design lands, and update docs and tests in the same change.
+
 ## Agent skills
 
 ### Issue tracker

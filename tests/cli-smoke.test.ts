@@ -132,6 +132,61 @@ describe('CLI smoke path without network access', () => {
       ].join('\n'),
     ]);
 
+    const narrowedIo = makeIo();
+    expect(
+      await runReaderCli(
+        ['node', 'difflaw', 'read', 'CS/2026', '--provision', 'art. 2º', '--at', '2026-01-20'],
+        { ...narrowedIo.io, env },
+      ),
+    ).toBe(0);
+    expect(narrowedIo.stderr).toEqual([]);
+    expect(narrowedIo.stdout.join('\n')).toBe(
+      [
+        'Reading: Constituição Sintética de 2026 · Scope: capítulo I, art. 2º',
+        'Query position: 2026-01-20',
+        'Derived: Point-in-time view — not authoritative law · Coverage: no gaps declared',
+        'Provenance: 1 Official source · 1 assumption · pinned inputs recorded',
+        '',
+        '[capítulo I, art. 2º da Constituição Sintética de 2026]',
+        '  [paragraph] O exemplo contém blocos estruturados e remissões.',
+        '  [capítulo I, art. 2º, inciso I da Constituição Sintética de 2026]',
+        '    [paragraph] inciso com citação de exemplo;',
+        '  [capítulo I, art. 2º, inciso II da Constituição Sintética de 2026]',
+        '    [paragraph] inciso com remissão ao Art. 1º;',
+      ].join('\n'),
+    );
+
+    const ambiguousIo = makeIo();
+    expect(
+      await runReaderCli(
+        [
+          'node',
+          'difflaw',
+          'read',
+          'Constituição Sintética de 2026',
+          '--provision',
+          'art. 1º',
+          '--at',
+          '2026-01-20',
+        ],
+        { ...ambiguousIo.io, env },
+      ),
+    ).toBe(1);
+    expect(ambiguousIo.stderr.join('\n')).toMatch(
+      /Ambiguous provision selection "art\. 1º": matches 2 Provisions/,
+    );
+
+    const badProvisionFlagIo = makeIo();
+    expect(
+      await runReaderCli(
+        ['node', 'difflaw', 'read', 'Constituição Sintética de 2026', '--provision'],
+        { ...badProvisionFlagIo.io, env },
+      ),
+    ).toBe(1);
+    expect(badProvisionFlagIo.stderr.join('\n')).toMatch(
+      /Missing reference value after --provision/,
+    );
+
     const missingIo = makeIo();
     expect(
       await runReaderCli(
