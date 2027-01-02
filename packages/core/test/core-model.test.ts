@@ -4,6 +4,7 @@ import {
   createAdapterProvenance,
   createCalendarDate,
   createCaptureMetadata,
+  createCitationAliasAssertion,
   createCoverageDeclaration,
   createEditorialStatus,
   createHeadingBlock,
@@ -17,6 +18,8 @@ import {
   createProvenance,
   createQueryPosition,
   createQuoteBlock,
+  createReference,
+  createReferenceInstrumentCitation,
   createTableBlock,
   createTemporalAssertion,
   createTextVersion,
@@ -170,5 +173,76 @@ describe('core identity and immutability invariants', () => {
     expect(canonicalJson({ b: 1, a: { d: 'ação\r\n', c: [2, 1] } })).toBe(
       '{"a":{"c":[2,1],"d":"ação\\r\\n"},"b":1}',
     );
+  });
+
+  it('models structured References with raw text, qualifiers, provenance, and resolution state', () => {
+    const reference = createReference({
+      rawCitationText: 'art. 2º do Anexo I da Constituição Sintética de 2026',
+      target: {
+        kind: 'provision',
+        instrument: createReferenceInstrumentCitation({
+          rawText: 'Constituição Sintética de 2026',
+        }),
+        path: [{ localKind: 'artigo', label: 'Art. 2º' }],
+      },
+      contextQualifiers: [{ localKind: 'anexo', label: 'Anexo I' }],
+      timeQualifier: createCalendarDate(2026, 1, 20),
+      versionQualifier: 'v1',
+      resolutionState: 'unresolved',
+      parseProvenance: createAdapterProvenance({
+        adapterId: 'br',
+        adapterVersion: '0.1.0',
+        ruleIds: ['S-BR-29'],
+      }),
+    });
+    expect(Object.isFrozen(reference)).toBe(true);
+    expect(reference.rawCitationText).toBe('art. 2º do Anexo I da Constituição Sintética de 2026');
+    expect(reference.contextQualifiers).toEqual([{ localKind: 'anexo', label: 'Anexo I' }]);
+
+    const resolved = createReference({
+      ...reference,
+      resolutionState: 'resolved',
+      resolutionProvenance: provenance,
+      resolvedInstrumentId: createLegalInstrumentId('instrument-1'),
+      resolvedProvisionIds: [createProvisionId('p-2')],
+      resolvedTextVersionId: createTextVersionId('version-1'),
+    });
+    expect(resolved.resolutionState).toBe('resolved');
+    expect(() =>
+      createReference({
+        ...reference,
+        resolutionState: 'resolved',
+      }),
+    ).toThrow(/resolved Reference requires/);
+  });
+
+  it('supports Provision-level Temporal assertions and provenance-bearing instrument aliases', () => {
+    const assertion = createTemporalAssertion({
+      role: 'cessation',
+      value: createCalendarDate(2026, 1, 15),
+      resolutionState: 'resolved',
+      provenance,
+    });
+    const provision = createProvision({
+      id: createProvisionId('p-1'),
+      localKind: 'artigo',
+      label: 'Art. 1º',
+      blocks: [],
+      children: [],
+      temporalAssertions: [assertion],
+    });
+    expect(provision.temporalAssertions).toEqual([assertion]);
+    expect(Object.isFrozen(provision.temporalAssertions[0])).toBe(true);
+
+    const alias = createCitationAliasAssertion({ alias: 'CS/2026', provenance });
+    const instrument = createLegalInstrument({
+      id: createLegalInstrumentId('instrument-1'),
+      localKind: 'constituicao',
+      citationLabel: 'Constituição Sintética de 2026',
+      aliases: [alias],
+      provenance,
+    });
+    expect(instrument.aliases).toEqual([alias]);
+    expect(Object.isFrozen(instrument.aliases[0])).toBe(true);
   });
 });

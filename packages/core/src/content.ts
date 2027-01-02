@@ -63,6 +63,7 @@ export interface Provision {
   readonly label: string;
   readonly blocks: ReadonlyArray<ContentBlock>;
   readonly children: ReadonlyArray<Provision>;
+  readonly temporalAssertions: ReadonlyArray<TemporalAssertion>;
 }
 
 export function createProvision(input: {
@@ -71,6 +72,7 @@ export function createProvision(input: {
   readonly label: string;
   readonly blocks: ReadonlyArray<ContentBlock>;
   readonly children: ReadonlyArray<Provision>;
+  readonly temporalAssertions?: ReadonlyArray<TemporalAssertion>;
 }): Provision {
   return deepFreeze({
     id: createProvisionId(input.id),
@@ -78,6 +80,22 @@ export function createProvision(input: {
     label: requireNonEmptyString(input.label, 'label'),
     blocks: [...input.blocks],
     children: [...input.children],
+    temporalAssertions: [...(input.temporalAssertions ?? [])],
+  });
+}
+
+export interface CitationAliasAssertion {
+  readonly alias: string;
+  readonly provenance: Provenance;
+}
+
+export function createCitationAliasAssertion(input: {
+  readonly alias: string;
+  readonly provenance: Provenance;
+}): CitationAliasAssertion {
+  return deepFreeze({
+    alias: requireNonEmptyString(input.alias, 'alias'),
+    provenance: input.provenance,
   });
 }
 
@@ -86,6 +104,7 @@ export interface LegalInstrument {
   readonly localKind: string;
   readonly citationLabel: string;
   readonly summary: string | null;
+  readonly aliases: ReadonlyArray<CitationAliasAssertion>;
   readonly provenance: Provenance;
 }
 
@@ -94,6 +113,7 @@ export function createLegalInstrument(input: {
   readonly localKind: string;
   readonly citationLabel: string;
   readonly summary?: string | null;
+  readonly aliases?: ReadonlyArray<CitationAliasAssertion>;
   readonly provenance: Provenance;
 }): LegalInstrument {
   return deepFreeze({
@@ -101,6 +121,7 @@ export function createLegalInstrument(input: {
     localKind: requireNonEmptyString(input.localKind, 'localKind'),
     citationLabel: requireNonEmptyString(input.citationLabel, 'citationLabel'),
     summary: input.summary ?? null,
+    aliases: [...(input.aliases ?? [])].map((alias) => createCitationAliasAssertion(alias)),
     provenance: input.provenance,
   });
 }
