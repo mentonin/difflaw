@@ -12,11 +12,28 @@ export interface OfficialSource {
   readonly page: string | null;
 }
 
+export interface ExtractionTooling {
+  readonly name: string;
+  readonly version: string;
+}
+
+export interface CaptureCorrectionReference {
+  readonly kind: string;
+  readonly correctsCaptureId: string;
+  readonly sourceBasis: string | null;
+}
+
 export interface CaptureMetadata {
   readonly retrievedAt: string;
-  readonly sourceUrl: string;
+  readonly origin: string;
   readonly mediaType: string;
   readonly artefactSha256: string;
+  readonly extractionTooling: ExtractionTooling;
+  readonly authenticityNotes: ReadonlyArray<string>;
+  readonly ocrNotes: ReadonlyArray<string>;
+  readonly accessWarnings: ReadonlyArray<string>;
+  readonly declaredAliases: ReadonlyArray<string>;
+  readonly correction: CaptureCorrectionReference | null;
 }
 
 export interface AdapterProvenance {
@@ -29,6 +46,13 @@ export interface Provenance {
   readonly officialSources: ReadonlyArray<OfficialSource>;
   readonly captures: ReadonlyArray<CaptureMetadata>;
   readonly adapter: AdapterProvenance;
+}
+
+function stringArray(
+  value: ReadonlyArray<string> | undefined,
+  label: string,
+): ReadonlyArray<string> {
+  return [...(value ?? [])].map((entry) => requireNonEmptyString(entry, label));
 }
 
 export function createOfficialSource(input: {
@@ -53,17 +77,57 @@ export function createOfficialSource(input: {
   });
 }
 
+export function createExtractionTooling(input: {
+  readonly name: string;
+  readonly version: string;
+}): ExtractionTooling {
+  return deepFreeze({
+    name: requireNonEmptyString(input.name, 'extractionTooling.name'),
+    version: requireNonEmptyString(input.version, 'extractionTooling.version'),
+  });
+}
+
+export function createCaptureCorrectionReference(input: {
+  readonly kind: string;
+  readonly correctsCaptureId: string;
+  readonly sourceBasis?: string | null;
+}): CaptureCorrectionReference {
+  return deepFreeze({
+    kind: requireNonEmptyString(input.kind, 'correction.kind'),
+    correctsCaptureId: requireNonEmptyString(
+      input.correctsCaptureId,
+      'correction.correctsCaptureId',
+    ),
+    sourceBasis:
+      input.sourceBasis === undefined || input.sourceBasis === null
+        ? null
+        : requireNonEmptyString(input.sourceBasis, 'correction.sourceBasis'),
+  });
+}
+
 export function createCaptureMetadata(input: {
   readonly retrievedAt: string;
-  readonly sourceUrl: string;
+  readonly origin: string;
   readonly mediaType: string;
   readonly artefactSha256: string;
+  readonly extractionTooling: ExtractionTooling;
+  readonly authenticityNotes?: ReadonlyArray<string>;
+  readonly ocrNotes?: ReadonlyArray<string>;
+  readonly accessWarnings?: ReadonlyArray<string>;
+  readonly declaredAliases?: ReadonlyArray<string>;
+  readonly correction?: CaptureCorrectionReference | null;
 }): CaptureMetadata {
   return deepFreeze({
     retrievedAt: requireNonEmptyString(input.retrievedAt, 'retrievedAt'),
-    sourceUrl: requireNonEmptyString(input.sourceUrl, 'sourceUrl'),
+    origin: requireNonEmptyString(input.origin, 'origin'),
     mediaType: requireNonEmptyString(input.mediaType, 'mediaType'),
     artefactSha256: requireNonEmptyString(input.artefactSha256, 'artefactSha256'),
+    extractionTooling: createExtractionTooling(input.extractionTooling),
+    authenticityNotes: stringArray(input.authenticityNotes, 'authenticityNotes item'),
+    ocrNotes: stringArray(input.ocrNotes, 'ocrNotes item'),
+    accessWarnings: stringArray(input.accessWarnings, 'accessWarnings item'),
+    declaredAliases: stringArray(input.declaredAliases, 'declaredAliases item'),
+    correction: input.correction ? createCaptureCorrectionReference(input.correction) : null,
   });
 }
 

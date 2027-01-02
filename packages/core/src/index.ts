@@ -5,3 +5,4 @@ export * from './provenance.js';
 export * from './content.js';
 export * from './references.js';
 export * from './records.js';
+export * from './validation.js';

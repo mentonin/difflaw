@@ -39,9 +39,13 @@ const provenance = createProvenance({
   captures: [
     createCaptureMetadata({
       retrievedAt: '2026-01-15T12:00:00.000Z',
-      sourceUrl: 'https://synthetic.invalid/dou/001',
+      origin: 'https://synthetic.invalid/dou/001',
       mediaType: 'text/html',
       artefactSha256: 'a'.repeat(64),
+      extractionTooling: { name: 'difflaw-html-extractor', version: '0.1.0' },
+      authenticityNotes: ['Synthetic fixture'],
+      ocrNotes: [],
+      accessWarnings: [],
     }),
   ],
   adapter: createAdapterProvenance({
