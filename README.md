@@ -5,9 +5,10 @@
 ## Status
 
 difflaw is at an early walking-skeleton stage.
-The repository holds the foundational design documentation and an implementation plan, the pnpm workspace and CI guardrails, and the first end-to-end reading path over a checked-in synthetic Brazilian constitutional fixture: `difflaw-backend` fixture intake into an append-only SQLite authoritative record store and content-addressed artefact store, a derived `Point-in-time view` reading service, the transport-neutral client contract, pure terminal presentation, and the `difflaw read` CLI workflow.
+The repository holds the foundational design documentation and an implementation plan, the pnpm workspace and CI guardrails, and the first end-to-end reading path over a checked-in synthetic Brazilian constitutional fixture: staged local official-source intake (`difflaw-backend capture`, `validate`, `findings`, `append`) into an append-only SQLite authoritative record store and content-addressed artefact store, a derived `Point-in-time view` reading service, the transport-neutral client contract, pure terminal presentation, and the `difflaw read` CLI workflow.
+Intake preserves capture provenance, adapter classification and validation findings, editorial status and correction classifications, partial candidates, and source artefact immutability without live network fetching.
 It also supports adapter-owned Brazilian citation parsing and rendering, alias, range, and annex-qualified Provision selection, and `--provision` narrowing with explicit ambiguity and unresolved errors.
-Real official-source ingestion, `Legal changes`, between-dates `Diffs`, proposals, and the other roadmap workflows are not implemented yet.
+Live official-source fetching, `Legal changes`, between-dates `Diffs`, proposals, and the other roadmap workflows are not implemented yet.
 The roadmap below describes planned scope, not current capability.
 difflaw is unreleased, so breaking changes to code, record schemas, adapter versions, and CLI shapes are expected as the design lands.
 
@@ -96,7 +97,7 @@ The Brazilian coverage order is an ingestion and prioritisation roadmap, not a c
 - [`docs/adapters/brazil/`](docs/adapters/brazil/README.md) — versioned Brazilian legal-system adapter documentation (`br` `0.1.0`): vocabulary and instrument mappings, structure and citations, temporal and change doctrines, editorial status and official corrections, proposals and comparison policies, and validation.
 - [`docs/research/`](docs/research/) — research notes behind the design decisions, plus the legal-document standards survey on the `research/legal-document-standards` branch.
 
-Product implementation currently covers the synthetic-fixture walking skeleton for property-neutral core records, the minimal `br` `0.1.0` extraction/citation parsing and reference-selection slice, append-only local storage, the reading service, and the `read` CLI; real sources, legal changes, diffs, and proposals remain to be implemented.
+Product implementation currently covers the synthetic-fixture walking skeleton for property-neutral core records, staged local official-source intake with capture provenance, classification, validation findings, partial candidates, and editorial/correction policy, the minimal `br` `0.1.0` extraction/citation parsing and reference-selection slice, append-only local storage, the reading service, and the `read` CLI; live fetching, legal changes, diffs, and proposals remain to be implemented.
 
 ## Local data directory
 

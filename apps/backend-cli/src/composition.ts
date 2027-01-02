@@ -25,15 +25,16 @@ export function runBackendCli(argv: ReadonlyArray<string>, io: BackendCliIo = {}
     stdout(USAGE);
     return 0;
   }
-  if (args[0] !== 'ingest') {
-    stderr(`Unsupported command: ${args[0]}`);
+  const command = args[0];
+  if (!['capture', 'validate', 'findings', 'append'].includes(command as string)) {
+    stderr(`Unsupported command: ${command}`);
     stderr('');
     stderr(USAGE);
     return 1;
   }
-  const fixtureDir = args[1];
-  if (!fixtureDir) {
-    stderr('Missing <fixture-dir>');
+  const argument = args[1];
+  if (!argument) {
+    stderr(`Missing argument for ${command}`);
     stderr('');
     stderr(USAGE);
     return 1;
@@ -55,20 +56,72 @@ export function runBackendCli(argv: ReadonlyArray<string>, io: BackendCliIo = {}
       adapter: createBrazilAdapter(),
       ids: createUuidV7Minter(),
     });
-    const result = intake.ingestFixtureDirectory(fixtureDir);
-    if (result.alreadyIngested) {
-      stdout(`Already ingested: ${result.fixture}`);
-    } else {
-      stdout(`Ingested: ${result.fixture}`);
+
+    if (command === 'capture') {
+      const result = intake.capture(argument);
       stdout(
-        `Appended records: legal_instrument=${result.appendedRecordCounts.legal_instrument} text_version=${result.appendedRecordCounts.text_version} coverage_declaration=${result.appendedRecordCounts.coverage_declaration}`,
+        result.alreadyCaptured
+          ? `Already captured: ${result.captureId}`
+          : `Capture: ${result.captureId}`,
       );
+      stdout(`SHA-256: ${result.sha256}`);
+      stdout(`Content hash: ${result.contentHash}`);
+      return 0;
     }
-    stdout(`Instrument: ${result.instrumentCitationLabel}`);
-    stdout(`Legal instrument record: ${result.legalInstrumentRecordId}`);
-    stdout(`Text version record: ${result.textVersionRecordId}`);
-    stdout(`Coverage declaration record: ${result.coverageDeclarationRecordId}`);
-    stdout(`Capture record: ${result.captureId}`);
+
+    if (command === 'validate') {
+      const result = intake.validate(argument);
+      stdout(
+        result.alreadyValidated
+          ? `Already validated: ${result.captureId}`
+          : `Validated: ${result.captureId}`,
+      );
+      const editorial = result.classification.editorialStatus;
+      stdout(
+        `Classification: recognised=${result.classification.recognised} sourceRole=${result.classification.sourceRole} artefactKind=${result.classification.artefactKind} editorial=${editorial ? `${editorial.localStatus}/${editorial.coreStatus}` : 'none'}`,
+      );
+      if (result.classification.correction) {
+        stdout(
+          `Correction: rule=${result.classification.correction.policyRuleId} classification=${result.classification.correction.classification} emitsTextVersion=${result.classification.correction.emitsCorrectedTextVersion}`,
+        );
+      }
+      stdout(`Candidate: ${result.candidateRecordId ?? 'none'}`);
+      stdout(`Correction record: ${result.correctionRecordId ?? 'none'}`);
+      stdout(
+        `Findings: error=${result.findingCounts.error} warning=${result.findingCounts.warning} info=${result.findingCounts.info} total=${result.findings.length}`,
+      );
+      return 0;
+    }
+
+    if (command === 'findings') {
+      const findings = intake.findings(argument);
+      if (findings.length === 0) {
+        stdout('No findings');
+        return 0;
+      }
+      for (const finding of findings) {
+        const evidence = finding.resolvingEvidence
+          ? ` (Resolving evidence: ${finding.resolvingEvidence})`
+          : '';
+        stdout(
+          `[${finding.layer}] ${finding.severity} ${finding.ruleId} ${finding.subject.kind}:${finding.subject.ref} — ${finding.message}${evidence}`,
+        );
+      }
+      return 0;
+    }
+
+    const result = intake.append(argument);
+    if (result.alreadyAppended) {
+      stdout(`Already appended: ${result.captureId}`);
+      return 0;
+    }
+    stdout(`Appended: ${result.captureId}`);
+    const counts = Object.entries(result.appendedRecordCounts)
+      .sort(([left], [right]) => left.localeCompare(right))
+      .map(([kind, count]) => `${kind}=${count}`)
+      .join(' ');
+    stdout(`Appended records: ${counts}`);
+    stdout(`Record IDs: ${result.recordIds.join(', ')}`);
     return 0;
   } catch (error) {
     stderr(`Error: ${error instanceof Error ? error.message : String(error)}`);

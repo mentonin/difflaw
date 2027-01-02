@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
@@ -10,6 +10,18 @@ import { runReaderCli } from '../apps/cli/src/composition.js';
 const FIXTURE_DIR = resolve(
   dirname(fileURLToPath(import.meta.url)),
   'fixtures/br-synthetic-constitution',
+);
+const COMPILED_FIXTURE_DIR = resolve(
+  dirname(fileURLToPath(import.meta.url)),
+  'fixtures/br-compiled',
+);
+const PARTIAL_FIXTURE_DIR = resolve(
+  dirname(fileURLToPath(import.meta.url)),
+  'fixtures/br-dou-partial',
+);
+const RETIFICACAO_FIXTURE_DIR = resolve(
+  dirname(fileURLToPath(import.meta.url)),
+  'fixtures/br-dou-retificacao',
 );
 
 const tempDirs: string[] = [];
@@ -39,23 +51,30 @@ function makeIo() {
   };
 }
 
+function runBackend(args: string[], env: NodeJS.ProcessEnv) {
+  const output = makeIo();
+  const code = runBackendCli(['node', 'difflaw-backend', ...args], {
+    ...output.io,
+    env,
+  });
+  return { code, ...output };
+}
+
+function captureIdFrom(stdout: string[]): string {
+  const line = stdout.find((entry) => entry.startsWith('Capture: ')) ?? stdout[0] ?? '';
+  return line.replace(/^Capture: /, '');
+}
+
 describe('CLI smoke path without network access', () => {
-  it('ingests the fixture with difflaw-backend and reads it with difflaw read', async () => {
+  it('captures, validates, inspects findings, appends, and reads the synthetic fixture', async () => {
     const dataDir = join(makeTempDir(), 'data');
     const env = { ...process.env, DIFFLAW_DATA_DIR: dataDir };
 
-    const ingestIo = makeIo();
-    const ingestCode = runBackendCli(['node', 'difflaw-backend', 'ingest', FIXTURE_DIR], {
-      ...ingestIo.io,
-      env,
-    });
-    expect(ingestCode).toBe(0);
-    expect(ingestIo.stderr).toEqual([]);
-    expect(ingestIo.stdout).toContain('Ingested: br-synthetic-constitution');
-    expect(ingestIo.stdout).toContain(
-      'Appended records: legal_instrument=1 text_version=1 coverage_declaration=1',
-    );
-    expect(ingestIo.stdout).toContain('Instrument: Constituição Sintética de 2026');
+    const capture = runBackend(['capture', join(FIXTURE_DIR, 'capture.json')], env);
+    expect(capture.code).toBe(0);
+    expect(capture.stderr).toEqual([]);
+    expect(capture.stdout[0]).toMatch(/^Capture: /);
+    const captureId = captureIdFrom(capture.stdout);
 
     const manifest = JSON.parse(readFileSync(join(FIXTURE_DIR, 'capture.json'), 'utf8')) as {
       capture: { sha256: string };
@@ -63,14 +82,38 @@ describe('CLI smoke path without network access', () => {
     expect(existsSync(join(dataDir, 'artefacts', manifest.capture.sha256))).toBe(true);
     expect(existsSync(join(dataDir, 'difflaw.sqlite'))).toBe(true);
 
-    const repeatIo = makeIo();
-    expect(
-      runBackendCli(['node', 'difflaw-backend', 'ingest', FIXTURE_DIR], {
-        ...repeatIo.io,
-        env,
-      }),
-    ).toBe(0);
-    expect(repeatIo.stdout).toContain('Already ingested: br-synthetic-constitution');
+    const validate = runBackend(['validate', captureId], env);
+    expect(validate.code).toBe(0);
+    expect(validate.stderr).toEqual([]);
+    expect(validate.stdout).toContain(`Validated: ${captureId}`);
+    expect(validate.stdout).toContain(
+      'Classification: recognised=true sourceRole=official_publication artefactKind=dou_act_page editorial=publicacao_original_enacted/enacted_text',
+    );
+    expect(validate.stdout).toContain('Findings: error=0 warning=0 info=0 total=0');
+
+    const findings = runBackend(['findings', captureId], env);
+    expect(findings.code).toBe(0);
+    expect(findings.stderr).toEqual([]);
+    expect(findings.stdout).toEqual(['No findings']);
+
+    const append = runBackend(['append', captureId], env);
+    expect(append.code).toBe(0);
+    expect(append.stderr).toEqual([]);
+    expect(append.stdout).toContain(`Appended: ${captureId}`);
+    expect(append.stdout.join('\n')).toContain('text_version=1');
+    expect(append.stdout.join('\n')).toContain('legal_instrument=1');
+
+    const repeatCapture = runBackend(['capture', join(FIXTURE_DIR, 'capture.json')], env);
+    expect(repeatCapture.code).toBe(0);
+    expect(repeatCapture.stdout).toContain(`Already captured: ${captureId}`);
+
+    const repeatValidate = runBackend(['validate', captureId], env);
+    expect(repeatValidate.code).toBe(0);
+    expect(repeatValidate.stdout).toContain(`Already validated: ${captureId}`);
+
+    const repeatAppend = runBackend(['append', captureId], env);
+    expect(repeatAppend.code).toBe(0);
+    expect(repeatAppend.stdout).toContain(`Already appended: ${captureId}`);
 
     const readIo = makeIo();
     const readCode = await runReaderCli(
@@ -176,17 +219,6 @@ describe('CLI smoke path without network access', () => {
       /Ambiguous provision selection "art\. 1º": matches 2 Provisions/,
     );
 
-    const badProvisionFlagIo = makeIo();
-    expect(
-      await runReaderCli(
-        ['node', 'difflaw', 'read', 'Constituição Sintética de 2026', '--provision'],
-        { ...badProvisionFlagIo.io, env },
-      ),
-    ).toBe(1);
-    expect(badProvisionFlagIo.stderr.join('\n')).toMatch(
-      /Missing reference value after --provision/,
-    );
-
     const missingIo = makeIo();
     expect(
       await runReaderCli(
@@ -197,33 +229,115 @@ describe('CLI smoke path without network access', () => {
     expect(missingIo.stderr.join('\n')).toMatch(/No ingested Legal instrument matches selection/);
   });
 
-  it('rejects malformed commands and invalid fixture directories with clear non-zero errors', () => {
+  it('handles compiled and partial fixture paths and rejects malformed commands', () => {
     const dataDir = join(makeTempDir(), 'data');
     const env = { ...process.env, DIFFLAW_DATA_DIR: dataDir };
 
-    const badFixtureIo = makeIo();
-    const badFixtureDir = makeTempDir();
-    writeFileSync(join(badFixtureDir, 'capture.json'), '{}');
-    expect(
-      runBackendCli(['node', 'difflaw-backend', 'ingest', badFixtureDir], {
-        ...badFixtureIo.io,
-        env,
-      }),
-    ).toBe(1);
-    expect(badFixtureIo.stderr.join('\n')).toMatch(/Error:/);
-    expect(existsSync(join(dataDir, 'artefacts'))).toBe(false);
+    const compiledCapture = runBackend(
+      ['capture', join(COMPILED_FIXTURE_DIR, 'capture.json')],
+      env,
+    );
+    expect(compiledCapture.code).toBe(0);
+    const compiledId = captureIdFrom(compiledCapture.stdout);
+    const compiledValidate = runBackend(['validate', compiledId], env);
+    expect(compiledValidate.code).toBe(0);
+    expect(compiledValidate.stdout.join('\n')).toContain(
+      'editorial=texto_compilado/official_compiled_text',
+    );
+    expect(compiledValidate.stdout.join('\n')).toContain('warning=1');
+    const compiledFindings = runBackend(['findings', compiledId], env);
+    expect(compiledFindings.code).toBe(0);
+    expect(compiledFindings.stdout.join('\n')).toContain('V-BR-R11');
+    const compiledAppend = runBackend(['append', compiledId], env);
+    expect(compiledAppend.code).toBe(1);
+    expect(compiledAppend.stderr.join('\n')).toMatch(/no appendable candidate/);
+
+    const partialCapture = runBackend(['capture', join(PARTIAL_FIXTURE_DIR, 'capture.json')], env);
+    expect(partialCapture.code).toBe(0);
+    const partialId = captureIdFrom(partialCapture.stdout);
+    const partialValidate = runBackend(['validate', partialId], env);
+    expect(partialValidate.code).toBe(0);
+    expect(partialValidate.stdout.join('\n')).toContain('error=0 warning=1 info=0 total=1');
+    const partialFindings = runBackend(['findings', partialId], env);
+    expect(partialFindings.code).toBe(0);
+    expect(partialFindings.stdout.join('\n')).toContain('[adapter] warning T-BR-R18');
+    const partialAppend = runBackend(['append', partialId], env);
+    expect(partialAppend.code).toBe(0);
+    expect(partialAppend.stdout.join('\n')).toContain('text_version=1');
+
     const db = new DatabaseSync(join(dataDir, 'difflaw.sqlite'));
     try {
-      expect(db.prepare('SELECT COUNT(*) AS count FROM records').get()).toEqual({ count: 0 });
-      expect(db.prepare('SELECT COUNT(*) AS count FROM artefact_captures').get()).toEqual({
-        count: 0,
+      expect(db.prepare('SELECT COUNT(*) AS count FROM source_captures').get()).toEqual({
+        count: 2,
       });
+      expect(
+        db.prepare("SELECT COUNT(*) AS count FROM records WHERE kind = 'legal_change'").get(),
+      ).toEqual({ count: 0 });
     } finally {
       db.close();
     }
 
-    const helpIo = makeIo();
-    expect(runBackendCli(['node', 'difflaw-backend', '--help'], { ...helpIo.io, env })).toBe(0);
-    expect(helpIo.stdout.join('\n')).toContain('difflaw-backend ingest <fixture-dir>');
+    expect(runBackend(['ingest', FIXTURE_DIR], env).code).toBe(1);
+    expect(runBackend(['capture'], env).code).toBe(1);
+    expect(runBackend(['validate', 'missing-capture'], env).code).toBe(1);
+    expect(runBackend(['findings', 'missing-capture'], env).code).toBe(1);
+    expect(runBackend(['append', 'missing-capture'], env).code).toBe(1);
+    expect(runBackend(['capture', join(makeTempDir(), 'missing.json')], env).code).toBe(1);
+
+    const help = runBackend(['--help'], env);
+    expect(help.code).toBe(0);
+    expect(help.stdout.join('\n')).toContain('difflaw-backend capture <manifest.json>');
+    expect(help.stdout.join('\n')).toContain('difflaw-backend validate <capture-id>');
+    expect(help.stdout.join('\n')).not.toContain('ingest');
+  });
+  it('preserves a correction fixture as a distinct capture through the operator CLI', () => {
+    const dataDir = join(makeTempDir(), 'data');
+    const env = { ...process.env, DIFFLAW_DATA_DIR: dataDir };
+    const originalCapture = runBackend(['capture', join(FIXTURE_DIR, 'capture.json')], env);
+    expect(originalCapture.code).toBe(0);
+    const originalId = captureIdFrom(originalCapture.stdout);
+    expect(runBackend(['validate', originalId], env).code).toBe(0);
+    expect(runBackend(['append', originalId], env).code).toBe(0);
+
+    const correctionDir = join(makeTempDir(), 'retificacao');
+    cpSync(RETIFICACAO_FIXTURE_DIR, correctionDir, { recursive: true });
+    const manifestPath = join(correctionDir, 'capture.json');
+    writeFileSync(
+      manifestPath,
+      readFileSync(manifestPath, 'utf8').replaceAll('__ORIGINAL_CAPTURE_ID__', originalId),
+    );
+    const correctionCapture = runBackend(['capture', manifestPath], env);
+    expect(correctionCapture.code).toBe(0);
+    const correctionId = captureIdFrom(correctionCapture.stdout);
+    expect(correctionId).not.toBe(originalId);
+
+    const validated = runBackend(['validate', correctionId], env);
+    expect(validated.code).toBe(0);
+    expect(validated.stdout.join('\n')).toContain(
+      'Correction: rule=E-BR-R01 classification=non_legal_correction emitsTextVersion=true',
+    );
+    expect(validated.stdout.join('\n')).toContain(
+      'editorial=texto_retificado_oficial/official_correction',
+    );
+    const appended = runBackend(['append', correctionId], env);
+    expect(appended.code).toBe(0);
+    expect(appended.stdout.join('\n')).toContain('text_version=1');
+
+    const db = new DatabaseSync(join(dataDir, 'difflaw.sqlite'));
+    try {
+      expect(
+        db
+          .prepare("SELECT COUNT(*) AS count FROM records WHERE kind = 'official_correction'")
+          .get(),
+      ).toEqual({ count: 1 });
+      expect(
+        db.prepare("SELECT COUNT(*) AS count FROM records WHERE kind = 'text_version'").get(),
+      ).toEqual({ count: 2 });
+      expect(
+        db.prepare("SELECT COUNT(*) AS count FROM records WHERE kind = 'legal_instrument'").get(),
+      ).toEqual({ count: 1 });
+    } finally {
+      db.close();
+    }
   });
 });

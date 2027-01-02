@@ -24,9 +24,9 @@ It does not redefine or replace core concepts defined in [`GLOSSARY.md`](../../.
 
 ## Implementation notes (unreleased)
 
-The current unreleased `br 0.1.0` implementation covers source-artefact classification, synthetic-fixture extraction, deterministic Citation rendering and parsing (`S-BR-18`–`S-BR-31`), alias/range/annex-context resolution, retired historical Provision resolution with explicit stored Cessation evidence, and date-only Query position expansion (`T-BR-09`).
+The current unreleased `br 0.1.0` implementation covers source-artefact classification (enacted DOU publications, official compiled/consolidated portal text, and official correction/republication classifications under `E-BR-R01`–`E-BR-R08`), fixture extraction with partial candidates for unresolved Commencement (`T-BR-R18`), deterministic Citation rendering and parsing (`S-BR-18`–`S-BR-31`), alias/range/annex-context resolution, retired historical Provision resolution with explicit stored Cessation evidence, date-only Query position expansion (`T-BR-09`), and intake validation findings (`V-BR-R01`–`R04`, `V-BR-R09`–`R11`, `V-BR-R17`, `V-BR-R21`, `V-BR-R24`).
 Bare `--provision` references resolve against the explicitly selected Legal instrument under the context-resolution rule (`S-BR-33`), and source-declared aliases (for example `CS/2026` in the synthetic fixture capture manifest) are stored as provenance-bearing alias assertions.
-Temporal resolution rules, Legal change kinds, validation findings, editorial-correction policy, proposals, and Comparison policies remain documented mappings not yet implemented in the running slice.
+Legal change records, full temporal resolution rules, proposals, Comparison policies, and coverage-gap declarations remain documented mappings not yet implemented in the running slice; correction classifications are recorded for later Legal change ingestion.
 
 ## Adapter contract
 

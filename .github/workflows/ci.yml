@@ -44,5 +44,10 @@ jobs:
           DIFFLAW_DATA_DIR: ${{ runner.temp }}/difflaw-data
         run: |
           pnpm cli -- --help
-          node apps/backend-cli/dist/main.js ingest tests/fixtures/br-synthetic-constitution
+          CAPTURE_OUTPUT=$(node apps/backend-cli/dist/main.js capture tests/fixtures/br-synthetic-constitution/capture.json)
+          echo "$CAPTURE_OUTPUT"
+          CAPTURE_ID=$(printf '%s\n' "$CAPTURE_OUTPUT" | sed -n 's/^Capture: //p')
+          node apps/backend-cli/dist/main.js validate "$CAPTURE_ID"
+          node apps/backend-cli/dist/main.js findings "$CAPTURE_ID"
+          node apps/backend-cli/dist/main.js append "$CAPTURE_ID"
           pnpm cli -- read "Constituição Sintética de 2026" --at 2026-01-20
