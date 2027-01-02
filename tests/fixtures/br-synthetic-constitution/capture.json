@@ -1,5 +1,4 @@
 {
-  "fixture": "br-synthetic-constitution",
   "rawFile": "source.html",
   "source": {
     "id": "synthetic-dou-2026-001",
@@ -12,27 +11,17 @@
     "page": "1"
   },
   "capture": {
+    "origin": "https://synthetic.example.invalid/dou/2026-01-15/001/pagina-1",
     "retrievedAt": "2026-01-15T12:00:00.000Z",
-    "sourceUrl": "https://synthetic.example.invalid/dou/2026-01-15/001/pagina-1",
     "mediaType": "text/html",
-    "sha256": "85e96cc58c74cf2b5f58d5e60f5598dc8cc28dd0f0805ab20de8352e3c8859a3"
+    "extractionTooling": {
+      "name": "difflaw-html-extractor",
+      "version": "0.1.0"
+    },
+    "sha256": "85e96cc58c74cf2b5f58d5e60f5598dc8cc28dd0f0805ab20de8352e3c8859a3",
+    "authenticityNotes": ["Synthetic fixture for development and tests; no certified signature."],
+    "ocrNotes": ["Born-digital HTML; no OCR performed."],
+    "accessWarnings": ["Synthetic fixture only; not a real official publication."]
   },
-  "aliases": ["CS/2026"],
-  "adapter": {
-    "adapterId": "br",
-    "adapterVersion": "0.1.0"
-  },
-  "classification": {
-    "editorialStatusLocal": "publicacao_original_enacted",
-    "coreStatus": "enacted_text"
-  },
-  "temporal": {
-    "enactment": "2026-01-10",
-    "publication": "2026-01-15",
-    "commencement": "2026-01-20"
-  },
-  "coverage": {
-    "legalTimeRange": "all-time",
-    "declaredGaps": []
-  }
+  "declaredAliases": ["CS/2026"]
 }

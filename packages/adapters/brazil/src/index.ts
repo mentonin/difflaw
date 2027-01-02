@@ -1,8 +1,10 @@
 import type {
+  CandidateValidationInput,
   LegalSystemAdapter,
   SourceArtefactSnapshot,
-  SourceClassification,
+  SourceClassificationContext,
 } from '@difflaw/adapter-contract';
+import { classifyBrazilianSourceArtefact } from './classify.js';
 import { renderBrazilianCitation } from './citations.js';
 import {
   BRAZIL_ADAPTER_ID,
@@ -10,13 +12,14 @@ import {
   BRAZIL_CAPABILITIES,
   BRAZIL_RULE_IDS,
 } from './constants.js';
-import { ENACTED_EDITORIAL_STATUS, extractBrazilianTextVersion } from './extract.js';
+import { extractBrazilianTextVersion } from './extract.js';
 import {
   matchesBrazilianInstrumentCitation,
   normalizeBrazilianProvisionLabel,
   parseBrazilianCitation,
 } from './parse.js';
 import { expandBrazilianQueryPosition } from './query-position.js';
+import { validateBrazilianCandidate } from './validate.js';
 
 export {
   BRAZIL_ADAPTER_ID,
@@ -28,52 +31,20 @@ export {
   DATE_ONLY_BOUNDARY_RULE_ID,
 } from './constants.js';
 export { renderBrazilianCitation } from './citations.js';
+export { classifyBrazilianSourceArtefact } from './classify.js';
+export {
+  COMPILED_EDITORIAL_STATUS,
+  CONSOLIDATED_EDITORIAL_STATUS,
+  ENACTED_EDITORIAL_STATUS,
+  editorialStatusForCorrectionKind,
+} from './editorial.js';
 export {
   matchesBrazilianInstrumentCitation,
   normalizeBrazilianProvisionLabel,
   parseBrazilianCitation,
 } from './parse.js';
 export { expandBrazilianQueryPosition } from './query-position.js';
-
-function classifySourceArtefact(artefact: SourceArtefactSnapshot): SourceClassification {
-  if (artefact.mediaType.toLowerCase() !== 'text/html') {
-    return {
-      recognised: false,
-      editorialStatus: null,
-      ruleIds: ['E-BR-02'],
-      detail: `Unsupported media type for the Brazilian adapter: ${artefact.mediaType}`,
-    };
-  }
-  let html: string;
-  try {
-    html = new TextDecoder('utf-8', { fatal: true }).decode(artefact.bytes);
-  } catch {
-    return {
-      recognised: false,
-      editorialStatus: null,
-      ruleIds: ['E-BR-02'],
-      detail: 'Source artefact is not valid UTF-8 HTML',
-    };
-  }
-  const looksLikeDouAct =
-    /class=["'][^"']*\btexto-dou\b[^"']*["']/i.test(html) &&
-    /class=["'][^"']*\bidentifica\b[^"']*["']/i.test(html) &&
-    /class=["'][^"']*\bpublicado-dou-data\b[^"']*["']/i.test(html);
-  if (!looksLikeDouAct) {
-    return {
-      recognised: false,
-      editorialStatus: null,
-      ruleIds: ['E-BR-02'],
-      detail: 'HTML artefact does not match the DOU act page structure',
-    };
-  }
-  return {
-    recognised: true,
-    editorialStatus: ENACTED_EDITORIAL_STATUS,
-    ruleIds: ['E-BR-02', 'E-BR-05'],
-    detail: 'DOU HTML act page classified as original enacted publication.',
-  };
-}
+export { validateBrazilianCandidate } from './validate.js';
 
 export function createBrazilAdapter(): LegalSystemAdapter {
   return {
@@ -83,8 +54,14 @@ export function createBrazilAdapter(): LegalSystemAdapter {
       capabilities: [...BRAZIL_CAPABILITIES],
       ruleIds: [...BRAZIL_RULE_IDS],
     },
-    classifySourceArtefact,
+    classifySourceArtefact(
+      artefact: SourceArtefactSnapshot,
+      context: SourceClassificationContext = {},
+    ) {
+      return classifyBrazilianSourceArtefact(artefact, context);
+    },
     extractTextVersion: extractBrazilianTextVersion,
+    validateCandidate: (input: CandidateValidationInput) => validateBrazilianCandidate(input),
     renderCitation: renderBrazilianCitation,
     parseCitation: parseBrazilianCitation,
     matchesInstrumentCitation: matchesBrazilianInstrumentCitation,

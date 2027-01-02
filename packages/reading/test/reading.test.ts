@@ -65,11 +65,15 @@ function fixtureRecords(): RecordEnvelope[] {
     };
     capture: {
       retrievedAt: string;
-      sourceUrl: string;
+      origin: string;
       mediaType: string;
       sha256: string;
+      extractionTooling: { name: string; version: string };
+      authenticityNotes?: ReadonlyArray<string>;
+      ocrNotes?: ReadonlyArray<string>;
+      accessWarnings?: ReadonlyArray<string>;
     };
-    aliases?: ReadonlyArray<string>;
+    declaredAliases?: ReadonlyArray<string>;
   };
   const snapshot: SourceArtefactSnapshot = {
     bytes,
@@ -81,13 +85,21 @@ function fixtureRecords(): RecordEnvelope[] {
     },
     capture: createCaptureMetadata({
       retrievedAt: manifest.capture.retrievedAt,
-      sourceUrl: manifest.capture.sourceUrl,
+      origin: manifest.capture.origin,
       mediaType: manifest.capture.mediaType,
       artefactSha256: manifest.capture.sha256,
+      extractionTooling: manifest.capture.extractionTooling,
+      authenticityNotes: manifest.capture.authenticityNotes ?? [],
+      ocrNotes: manifest.capture.ocrNotes ?? [],
+      accessWarnings: manifest.capture.accessWarnings ?? [],
+      declaredAliases: manifest.declaredAliases ?? [],
     }),
-    ...(manifest.aliases ? { declaredAliases: manifest.aliases } : {}),
   };
-  const extracted = adapter.extractTextVersion(snapshot, { ids: deterministicIds() });
+  const extraction = adapter.extractTextVersion(snapshot, { ids: deterministicIds() });
+  const extracted = extraction.candidate;
+  if (!extracted?.legalInstrument) {
+    throw new Error('Fixture extraction did not produce a legal instrument');
+  }
   const coverage = {
     legalInstrumentIds: [extracted.legalInstrument.id],
     legalTimeRange: { kind: 'all-time' as const },
@@ -380,9 +392,10 @@ function makeProvenance() {
     captures: [
       createCaptureMetadata({
         retrievedAt: '2026-01-15T12:00:00.000Z',
-        sourceUrl: 'https://synthetic.invalid/dou',
+        origin: 'https://synthetic.invalid/dou',
         mediaType: 'text/html',
         artefactSha256: 'a'.repeat(64),
+        extractionTooling: { name: 'difflaw-html-extractor', version: '0.1.0' },
       }),
     ],
     adapter: createAdapterProvenance({

@@ -1,0 +1,25 @@
+{
+  "rawFile": "source.html",
+  "source": {
+    "id": "synthetic-compiled-2026-1234",
+    "name": "Portal de Legislação Sintético",
+    "issuingBody": "Imprensa Nacional Sintética",
+    "publicationReference": "Texto Compilado da Lei nº 1.234/2026",
+    "publicationDate": "2026-01-01"
+  },
+  "capture": {
+    "origin": "https://synthetic.example.invalid/legislacao/lei-1234-compilado",
+    "retrievedAt": "2026-02-10T12:00:00.000Z",
+    "mediaType": "text/html",
+    "extractionTooling": {
+      "name": "difflaw-html-extractor",
+      "version": "0.1.0"
+    },
+    "sha256": "4deb34f4240faed70824dbaee4b715139a096c97bea4e652e3659b43f763f39f",
+    "authenticityNotes": [
+      "Official-origin editorial compilation; not a certified enacted publication."
+    ],
+    "ocrNotes": [],
+    "accessWarnings": []
+  }
+}

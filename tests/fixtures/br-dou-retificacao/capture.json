@@ -1,0 +1,30 @@
+{
+  "rawFile": "source.html",
+  "source": {
+    "id": "synthetic-dou-2026-002-retificacao",
+    "name": "Diário Oficial Sintético",
+    "issuingBody": "Imprensa Nacional Sintética",
+    "publicationReference": "Edição 002, Seção 1, página 1, de 18/01/2026",
+    "publicationDate": "2026-01-18",
+    "edition": "002",
+    "section": "1",
+    "page": "1"
+  },
+  "capture": {
+    "origin": "https://synthetic.example.invalid/dou/2026-01-18/002/pagina-1",
+    "retrievedAt": "2026-01-18T12:00:00.000Z",
+    "mediaType": "text/html",
+    "extractionTooling": {
+      "name": "difflaw-html-extractor",
+      "version": "0.1.0"
+    },
+    "sha256": "fbb2145aea04d7fae6a84357c0940c91a4b573126a20026a30789eee270f0a04",
+    "authenticityNotes": [],
+    "ocrNotes": [],
+    "accessWarnings": []
+  },
+  "correction": {
+    "kind": "retificacao",
+    "correctsCaptureId": "__ORIGINAL_CAPTURE_ID__"
+  }
+}

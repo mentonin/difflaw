@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -18,44 +19,84 @@ const FIXTURE_DIR = resolve(
   dirname(fileURLToPath(import.meta.url)),
   '../../../../tests/fixtures/br-synthetic-constitution',
 );
+const PARTIAL_FIXTURE_DIR = resolve(
+  dirname(fileURLToPath(import.meta.url)),
+  '../../../../tests/fixtures/br-dou-partial',
+);
+const COMPILED_FIXTURE_DIR = resolve(
+  dirname(fileURLToPath(import.meta.url)),
+  '../../../../tests/fixtures/br-compiled',
+);
+const RETIFICACAO_FIXTURE_DIR = resolve(
+  dirname(fileURLToPath(import.meta.url)),
+  '../../../../tests/fixtures/br-dou-retificacao',
+);
+const REPUBLICACAO_FIXTURE_DIR = resolve(
+  dirname(fileURLToPath(import.meta.url)),
+  '../../../../tests/fixtures/br-dou-republicacao',
+);
 
-function fixtureSnapshot(): SourceArtefactSnapshot {
-  const bytes = new Uint8Array(readFileSync(resolve(FIXTURE_DIR, 'source.html')));
-  const manifest = JSON.parse(readFileSync(resolve(FIXTURE_DIR, 'capture.json'), 'utf8')) as {
+function fixtureSnapshot(dir = FIXTURE_DIR): SourceArtefactSnapshot {
+  const bytes = new Uint8Array(readFileSync(resolve(dir, 'source.html')));
+  const manifest = JSON.parse(readFileSync(resolve(dir, 'capture.json'), 'utf8')) as {
     source: {
       id: string;
       name: string;
       issuingBody: string;
       publicationReference: string;
-      publicationDate: string;
-      edition: string;
-      section: string;
-      page: string;
+      publicationDate?: string;
+      edition?: string;
+      section?: string;
+      page?: string;
     };
     capture: {
       retrievedAt: string;
-      sourceUrl: string;
+      origin: string;
       mediaType: string;
-      sha256: string;
+      sha256?: string;
+      extractionTooling: { name: string; version: string };
+      authenticityNotes?: ReadonlyArray<string>;
+      ocrNotes?: ReadonlyArray<string>;
+      accessWarnings?: ReadonlyArray<string>;
     };
-    aliases?: ReadonlyArray<string>;
+    declaredAliases?: ReadonlyArray<string>;
+    correction?: { kind: string; correctsCaptureId: string; sourceBasis?: string | null };
   };
+  const { publicationDate, ...sourceRest } = manifest.source;
   return {
     bytes,
-    sha256: manifest.capture.sha256,
+    sha256: manifest.capture.sha256 ?? sha256Hex(bytes),
     mediaType: manifest.capture.mediaType,
     source: {
-      ...manifest.source,
-      publicationDate: parseIsoDateOnly(manifest.source.publicationDate),
+      ...sourceRest,
+      publicationDate: publicationDate ? parseIsoDateOnly(publicationDate) : null,
+      edition: manifest.source.edition ?? null,
+      section: manifest.source.section ?? null,
+      page: manifest.source.page ?? null,
     },
     capture: createCaptureMetadata({
       retrievedAt: manifest.capture.retrievedAt,
-      sourceUrl: manifest.capture.sourceUrl,
+      origin: manifest.capture.origin,
       mediaType: manifest.capture.mediaType,
-      artefactSha256: manifest.capture.sha256,
+      artefactSha256: manifest.capture.sha256 ?? sha256Hex(bytes),
+      extractionTooling: manifest.capture.extractionTooling,
+      authenticityNotes: manifest.capture.authenticityNotes ?? [],
+      ocrNotes: manifest.capture.ocrNotes ?? [],
+      accessWarnings: manifest.capture.accessWarnings ?? [],
+      declaredAliases: manifest.declaredAliases ?? [],
+      correction: manifest.correction
+        ? {
+            kind: manifest.correction.kind,
+            correctsCaptureId: manifest.correction.correctsCaptureId,
+            sourceBasis: manifest.correction.sourceBasis ?? null,
+          }
+        : null,
     }),
-    ...(manifest.aliases ? { declaredAliases: manifest.aliases } : {}),
   };
+}
+
+function sha256Hex(bytes: Uint8Array): string {
+  return createHash('sha256').update(bytes).digest('hex');
 }
 
 function deterministicIds() {
@@ -81,6 +122,7 @@ describe('Brazilian adapter walking-skeleton slice', () => {
     expect(adapter.manifest.capabilities).toEqual([
       'source-classification',
       'text-version-extraction',
+      'candidate-validation',
       'citation-rendering',
       'citation-parsing',
       'reference-resolution',
@@ -94,6 +136,10 @@ describe('Brazilian adapter walking-skeleton slice', () => {
   it('classifies the DOU-style fixture as an enacted original publication', () => {
     const classification = adapter.classifySourceArtefact(fixtureSnapshot());
     expect(classification.recognised).toBe(true);
+    expect(classification.sourceRole).toBe('official_publication');
+    expect(classification.artefactKind).toBe('dou_act_page');
+    expect(classification.supportsExtraction).toBe(true);
+    expect(classification.correction).toBeNull();
     expect(classification.editorialStatus).toEqual({
       localStatus: 'publicacao_original_enacted',
       coreStatus: 'enacted_text',
@@ -102,9 +148,15 @@ describe('Brazilian adapter walking-skeleton slice', () => {
   });
 
   it('extracts one Text version with ordered Provision structure, blocks, and temporal assertions', () => {
-    const extracted = adapter.extractTextVersion(fixtureSnapshot(), {
+    const extraction = adapter.extractTextVersion(fixtureSnapshot(), {
       ids: deterministicIds(),
     });
+    expect(extraction.findings).toEqual([]);
+    expect(extraction.candidate).not.toBeNull();
+    const extracted = extraction.candidate;
+    if (!extracted?.legalInstrument) {
+      throw new Error('Expected extracted Legal instrument');
+    }
     expect(extracted.legalInstrument.localKind).toBe('constituicao');
     expect(extracted.legalInstrument.citationLabel).toBe('Constituição Sintética de 2026');
     expect(extracted.legalInstrument.summary).toBe(
@@ -154,7 +206,9 @@ describe('Brazilian adapter walking-skeleton slice', () => {
       'commencement',
     ]);
     expect(assertions[0]?.value).toEqual({ kind: 'date', year: 2026, month: 1, day: 10 });
+    expect(assertions[0]?.ruleId).toBe('T-BR-02');
     expect(assertions[1]?.value).toEqual({ kind: 'date', year: 2026, month: 1, day: 15 });
+    expect(assertions[1]?.ruleId).toBe('T-BR-03');
     expect(assertions[2]?.value).toEqual({ kind: 'date', year: 2026, month: 1, day: 20 });
     expect(assertions[2]?.ruleId).toBe('T-BR-R03');
 
@@ -256,5 +310,152 @@ describe('Brazilian adapter walking-skeleton slice', () => {
         createQueryPosition({ legalTime: createCalendarDate(2026, 2, 30) }),
       ),
     ).toThrow(/Invalid Gregorian calendar date/);
+  });
+
+  it('classifies compiled/consolidated sources as caveated official compiled text', () => {
+    const classification = adapter.classifySourceArtefact(fixtureSnapshot(COMPILED_FIXTURE_DIR));
+    expect(classification.recognised).toBe(true);
+    expect(classification.sourceRole).toBe('official_compilation');
+    expect(classification.artefactKind).toBe('compiled_portal_html');
+    expect(classification.supportsExtraction).toBe(false);
+    expect(classification.editorialStatus?.coreStatus).toBe('official_compiled_text');
+    const findings = adapter.validateCandidate({
+      captureId: 'capture-compiled',
+      snapshot: fixtureSnapshot(COMPILED_FIXTURE_DIR),
+      classification,
+      classificationContext: {},
+      candidate: null,
+      extractionFindings: [],
+    });
+    expect(findings).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ ruleId: 'V-BR-R11', severity: 'warning' }),
+      ]),
+    );
+  });
+
+  it('extracts partial candidates with unresolved Commencement and a T-BR-R18 finding', () => {
+    const snapshot = fixtureSnapshot(PARTIAL_FIXTURE_DIR);
+    const extraction = adapter.extractTextVersion(snapshot, { ids: deterministicIds() });
+    expect(extraction.candidate).not.toBeNull();
+    expect(extraction.findings).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ ruleId: 'T-BR-R18', severity: 'warning' }),
+      ]),
+    );
+    const commencement = extraction.candidate?.textVersion.temporalAssertions.find(
+      (assertion) => assertion.role === 'commencement',
+    );
+    expect(commencement).toMatchObject({
+      resolutionState: 'unresolved',
+      value: { kind: 'unknown' },
+      ruleId: 'T-BR-R18',
+    });
+  });
+
+  it('classifies pre-commencement retification under E-BR-R01 without creating a Legal change', () => {
+    const snapshot = fixtureSnapshot(RETIFICACAO_FIXTURE_DIR);
+    const context = {
+      correction: {
+        kind: 'retificacao',
+        correctsCaptureId: 'original-capture',
+        sourceBasis: null,
+        originalCaptureFound: true,
+        originalPublicationDate: parseIsoDateOnly('2026-01-15'),
+        originalCommencementDate: parseIsoDateOnly('2026-01-20'),
+        originalCommencementResolution: 'resolved' as const,
+        originalTextVersionId: 'original-text-version',
+        originalLegalInstrumentId: 'original-instrument',
+      },
+    };
+    const classification = adapter.classifySourceArtefact(snapshot, context);
+    expect(classification.correction).toMatchObject({
+      policyRuleId: 'E-BR-R01',
+      classification: 'non_legal_correction',
+      emitsCorrectedTextVersion: true,
+    });
+    expect(classification.editorialStatus?.coreStatus).toBe('official_correction');
+  });
+
+  it('routes correction policy variants to the expected E-BR rules', () => {
+    const makeContext = (
+      overrides: Partial<{
+        kind: string;
+        originalCommencementDate: string | null;
+        sourceBasis: string | null;
+        originalCaptureFound: boolean;
+      }>,
+    ) => ({
+      correction: {
+        kind: overrides.kind ?? 'retificacao',
+        correctsCaptureId: 'original-capture',
+        sourceBasis: overrides.sourceBasis ?? null,
+        originalCaptureFound: overrides.originalCaptureFound ?? true,
+        originalPublicationDate: parseIsoDateOnly('2026-01-15'),
+        originalCommencementDate: overrides.originalCommencementDate
+          ? parseIsoDateOnly(overrides.originalCommencementDate)
+          : null,
+        originalCommencementResolution: 'resolved' as const,
+        originalTextVersionId: 'original-text-version',
+        originalLegalInstrumentId: 'original-instrument',
+      },
+    });
+    const retificacao = fixtureSnapshot(RETIFICACAO_FIXTURE_DIR);
+    const republicacao = fixtureSnapshot(REPUBLICACAO_FIXTURE_DIR);
+
+    expect(
+      adapter.classifySourceArtefact(
+        republicacao,
+        makeContext({ kind: 'republicacao', originalCommencementDate: '2026-03-01' }),
+      ).correction,
+    ).toMatchObject({ policyRuleId: 'E-BR-R02', classification: 'non_legal_correction' });
+    expect(
+      adapter.classifySourceArtefact(
+        retificacao,
+        makeContext({ originalCommencementDate: '2026-01-10' }),
+      ).correction,
+    ).toMatchObject({ policyRuleId: 'E-BR-R03', classification: 'legal_change_candidate' });
+    expect(
+      adapter.classifySourceArtefact(
+        retificacao,
+        makeContext({
+          originalCommencementDate: '2026-01-10',
+          sourceBasis: 'altera a vigência da lei',
+        }),
+      ).correction,
+    ).toMatchObject({ policyRuleId: 'E-BR-R06', classification: 'legal_change_candidate' });
+    expect(
+      adapter.classifySourceArtefact(
+        retificacao,
+        makeContext({
+          sourceBasis: 'art. 74, § 3º: não afeta a substância nem o alcance do ato',
+        }),
+      ).correction,
+    ).toMatchObject({ policyRuleId: 'E-BR-R05', classification: 'non_legal_correction' });
+    expect(
+      adapter.classifySourceArtefact(
+        republicacao,
+        makeContext({
+          kind: 'republicacao',
+          originalCommencementDate: '2026-01-10',
+          sourceBasis: 'mera conformidade com o original assinado; não altera o texto normativo',
+        }),
+      ).correction,
+    ).toMatchObject({ policyRuleId: 'E-BR-R04', classification: 'non_legal_correction' });
+    expect(
+      adapter.classifySourceArtefact(retificacao, makeContext({ kind: 'errata' })).correction,
+    ).toMatchObject({
+      policyRuleId: 'E-BR-R08',
+      classification: 'non_legal_correction',
+      emitsCorrectedTextVersion: false,
+    });
+    expect(
+      adapter.classifySourceArtefact(retificacao, makeContext({ originalCaptureFound: false }))
+        .correction,
+    ).toMatchObject({
+      policyRuleId: 'E-BR-R07',
+      classification: 'unresolved',
+      emitsCorrectedTextVersion: false,
+    });
   });
 });

@@ -2,7 +2,6 @@ import {
   createAdapterProvenance,
   createCalendarDate,
   createCitationAliasAssertion,
-  createEditorialStatus,
   createHeadingBlock,
   createLegalInstrument,
   createNoteBlock,
@@ -15,26 +14,23 @@ import {
   createTextVersion,
   type CalendarDate,
   type ContentBlock,
-  type EditorialStatus,
   type LegalInstrument,
+  type LegalInstrumentId,
   type Provision,
   type ProvisionId,
   type TemporalAssertion,
   type TextVersion,
 } from '@difflaw/core';
 import type {
+  AdapterFinding,
+  ExtractionCandidate,
   ExtractionOptions,
-  ExtractedTextVersion,
+  ExtractionResult,
   SourceArtefactSnapshot,
 } from '@difflaw/adapter-contract';
 import { BRAZIL_ADAPTER_ID, BRAZIL_ADAPTER_VERSION, BRAZIL_RULE_IDS } from './constants.js';
+import { ENACTED_EDITORIAL_STATUS, editorialStatusForCorrectionKind } from './editorial.js';
 import { validateBrazilianCalendarDate } from './query-position.js';
-
-export const ENACTED_EDITORIAL_STATUS: EditorialStatus = createEditorialStatus({
-  localStatus: 'publicacao_original_enacted',
-  coreStatus: 'enacted_text',
-  sourceLabel: 'Publicação Original',
-});
 
 interface DraftProvision {
   readonly id: ProvisionId;
@@ -71,6 +67,22 @@ function extractTextoDou(html: string): string {
   return html.slice(contentStart, contentEnd);
 }
 
+const PORTUGUESE_MONTHS: Readonly<Record<string, number>> = {
+  janeiro: 1,
+  fevereiro: 2,
+  março: 3,
+  marco: 3,
+  abril: 4,
+  maio: 5,
+  junho: 6,
+  julho: 7,
+  agosto: 8,
+  setembro: 9,
+  outubro: 10,
+  novembro: 11,
+  dezembro: 12,
+};
+
 function parsePortugueseDate(dayText: string, monthText: string, yearText: string): CalendarDate {
   const monthName = monthText.toLocaleLowerCase('pt-BR');
   const month = PORTUGUESE_MONTHS[monthName];
@@ -99,22 +111,6 @@ function parseBrazilianDate(text: string): CalendarDate {
   validateBrazilianCalendarDate(date);
   return date;
 }
-
-const PORTUGUESE_MONTHS: Readonly<Record<string, number>> = {
-  janeiro: 1,
-  fevereiro: 2,
-  março: 3,
-  marco: 3,
-  abril: 4,
-  maio: 5,
-  junho: 6,
-  julho: 7,
-  agosto: 8,
-  setembro: 9,
-  outubro: 10,
-  novembro: 11,
-  dezembro: 12,
-};
 
 function parseEnactmentDate(text: string): CalendarDate | null {
   const match = /^Brasília,\s+(\d{1,2})\s+de\s+([\p{L}]+)\s+de\s+(\d{4})\.?$/iu.exec(text.trim());
@@ -225,27 +221,65 @@ export function buildBrazilianProvenance(artefact: SourceArtefactSnapshot) {
   });
 }
 
-export function extractBrazilianTextVersion(
+function extractionError(
+  ruleId: string,
+  message: string,
+  layer: AdapterFinding['layer'] = 'adapter',
+): ExtractionResult {
+  return {
+    candidate: null,
+    findings: [
+      {
+        layer,
+        ruleId,
+        severity: 'error',
+        message,
+        subject: { kind: 'capture', ref: 'artefact' },
+        resolvingEvidence: 'A structurally conformant official-source artefact.',
+      },
+    ],
+    ruleIds: [ruleId],
+  };
+}
+
+function extractAttempt(
   artefact: SourceArtefactSnapshot,
   options: ExtractionOptions,
-): ExtractedTextVersion {
+): ExtractionResult {
   const html = new TextDecoder('utf-8', { fatal: true }).decode(artefact.bytes);
   const publishedDateMatch =
     /<span[^>]*class=["'][^"']*\bpublicado-dou-data\b[^"']*["'][^>]*>([\s\S]*?)<\/span>/i.exec(
       html,
     );
   if (!publishedDateMatch) {
-    throw new Error('Source artefact does not expose a DOU publication date');
+    return extractionError(
+      'V-BR-R09',
+      'Source artefact does not expose a DOU publication date',
+      'source_conformance',
+    );
   }
   const publishedDateText = extractHtmlText(publishedDateMatch[1] as string).trim();
-  const publicationDate = parseBrazilianDate(publishedDateText);
+  let publicationDate: CalendarDate;
+  try {
+    publicationDate = parseBrazilianDate(publishedDateText);
+  } catch (error) {
+    return extractionError(
+      'V-BR-R09',
+      `Source artefact has an invalid DOU publication date: ${error instanceof Error ? error.message : String(error)}`,
+      'source_conformance',
+    );
+  }
   if (
     artefact.source.publicationDate &&
     (artefact.source.publicationDate.year !== publicationDate.year ||
       artefact.source.publicationDate.month !== publicationDate.month ||
       artefact.source.publicationDate.day !== publicationDate.day)
   ) {
-    throw new Error('Source publication date disagrees with capture provenance metadata');
+    return extractionError(
+      'V-BR-R02',
+      'Source publication date disagrees with capture provenance metadata',
+      'adapter',
+    );
   }
 
   const bodyHtml = extractTextoDou(html);
@@ -416,33 +450,20 @@ export function extractBrazilianTextVersion(
   }
 
   if (!identifica) {
-    throw new Error('Source artefact has no identifica title');
+    return extractionError('V-BR-R02', 'Source artefact has no identifica title');
   }
   if (!enactmentDate) {
-    throw new Error('Source artefact has no enactment date');
-  }
-  if (!commencementSourceText || !commencementDate || !commencementRuleId) {
-    throw new Error('Source artefact has no supported commencement clause');
+    return extractionError('V-BR-R02', 'Source artefact has no enactment date');
   }
 
+  const findings: AdapterFinding[] = [];
   const provenance = buildBrazilianProvenance(artefact);
-  const aliases = (artefact.declaredAliases ?? []).map((alias) =>
-    createCitationAliasAssertion({ alias, provenance }),
-  );
-  const legalInstrument: LegalInstrument = createLegalInstrument({
-    id: options.ids.legalInstrumentId(),
-    localKind: instrumentKindFor(identifica),
-    citationLabel: identifica,
-    summary: ementa,
-    aliases,
-    provenance,
-  });
-
   const temporalAssertions: TemporalAssertion[] = [
     createTemporalAssertion({
       role: 'enactment',
       value: enactmentDate,
       resolutionState: 'resolved',
+      ruleId: 'T-BR-02',
       sourceText: enactmentSourceText,
       provenance,
     }),
@@ -450,32 +471,101 @@ export function extractBrazilianTextVersion(
       role: 'publication',
       value: publicationDate,
       resolutionState: 'resolved',
+      ruleId: 'T-BR-03',
       sourceText: publishedDateText,
-      provenance,
-    }),
-    createTemporalAssertion({
-      role: 'commencement',
-      value: commencementDate,
-      resolutionState: 'resolved',
-      ruleId: commencementRuleId,
-      sourceText: commencementSourceText,
       provenance,
     }),
   ];
 
+  if (commencementSourceText && commencementDate && commencementRuleId) {
+    temporalAssertions.push(
+      createTemporalAssertion({
+        role: 'commencement',
+        value: commencementDate,
+        resolutionState: 'resolved',
+        ruleId: commencementRuleId,
+        sourceText: commencementSourceText,
+        provenance,
+      }),
+    );
+  } else {
+    temporalAssertions.push(
+      createTemporalAssertion({
+        role: 'commencement',
+        value: { kind: 'unknown' },
+        resolutionState: 'unresolved',
+        ruleId: 'T-BR-R18',
+        sourceText: null,
+        provenance,
+      }),
+    );
+    findings.push({
+      layer: 'adapter',
+      ruleId: 'T-BR-R18',
+      severity: 'warning',
+      message: 'No supported commencement clause was found; Commencement remains unresolved.',
+      subject: { kind: 'temporal_assertion', ref: 'commencement' },
+      resolvingEvidence:
+        'Official source providing an express commencement clause or adapter-supported default.',
+    });
+  }
+
+  const correction = options.correction;
+  const editorialStatus = correction
+    ? editorialStatusForCorrectionKind(correction.kind)
+    : ENACTED_EDITORIAL_STATUS;
+
+  let legalInstrument: LegalInstrument | null = null;
+  let legalInstrumentId: LegalInstrumentId;
+  if (correction) {
+    legalInstrumentId = correction.originalLegalInstrumentId;
+  } else {
+    const aliases = artefact.capture.declaredAliases.map((alias) =>
+      createCitationAliasAssertion({ alias, provenance }),
+    );
+    legalInstrument = createLegalInstrument({
+      id: options.ids.legalInstrumentId(),
+      localKind: instrumentKindFor(identifica),
+      citationLabel: identifica,
+      summary: ementa,
+      aliases,
+      provenance,
+    });
+    legalInstrumentId = legalInstrument.id;
+  }
+
   const textVersion: TextVersion = createTextVersion({
     id: options.ids.textVersionId(),
-    legalInstrumentId: legalInstrument.id,
-    editorialStatus: ENACTED_EDITORIAL_STATUS,
+    legalInstrumentId,
+    editorialStatus,
     scope: { kind: 'whole-instrument' },
     provisions: roots.map(toProvision),
     temporalAssertions,
     provenance,
   });
 
-  return {
+  const candidate: ExtractionCandidate = {
     legalInstrument,
     textVersion,
     ruleIds: [...BRAZIL_RULE_IDS],
   };
+  return {
+    candidate,
+    findings,
+    ruleIds: [...BRAZIL_RULE_IDS],
+  };
+}
+
+export function extractBrazilianTextVersion(
+  artefact: SourceArtefactSnapshot,
+  options: ExtractionOptions,
+): ExtractionResult {
+  try {
+    return extractAttempt(artefact, options);
+  } catch (error) {
+    return extractionError(
+      'V-BR-R03',
+      `Source artefact could not be structurally extracted: ${error instanceof Error ? error.message : String(error)}`,
+    );
+  }
 }
