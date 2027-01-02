@@ -6,7 +6,12 @@ const ordinaryResult: ReadPointInTimeResult = {
   selection: {
     citationLabel: 'Constituição Sintética de 2026',
     renderedCitation: 'Constituição Sintética de 2026',
-    scope: 'whole-instrument',
+    rawSelection: 'Constituição Sintética de 2026',
+    rawProvision: null,
+    scope: {
+      kind: 'whole-instrument',
+      renderedCitation: 'Constituição Sintética de 2026',
+    },
   },
   queryPosition: {
     input: '2026-01-15',
@@ -21,6 +26,7 @@ const ordinaryResult: ReadPointInTimeResult = {
       },
     ],
   },
+  references: [],
   derived: { kind: 'point-in-time-view', nonAuthoritative: true },
   status: { kind: 'in_force', message: null },
   coverage: { status: 'no_gaps_declared' },
@@ -30,12 +36,14 @@ const ordinaryResult: ReadPointInTimeResult = {
       renderedCitation: 'capítulo I da Constituição Sintética de 2026',
       localKind: 'capitulo',
       label: 'CAPÍTULO I',
+      state: 'in_force',
       blocks: [{ kind: 'heading', text: 'DOS PRINCÍPIOS FUNDAMENTAIS' }],
       children: [
         {
           renderedCitation: 'capítulo I, art. 3º da Constituição Sintética de 2026',
           localKind: 'artigo',
           label: 'Art. 3º',
+          state: 'in_force',
           blocks: [
             { kind: 'paragraph', text: 'Para ilustrar distinções de bloco:' },
             { kind: 'quote', text: '“A leitura apresentada é derivada.”' },
@@ -94,6 +102,42 @@ describe('presentation rendering', () => {
         'Derived: Point-in-time view — not authoritative law · Coverage: no gaps declared',
         'Provenance: 1 Official source · 1 assumption · pinned inputs recorded',
         'Status: not yet commenced; no text in force at this Query position',
+      ].join('\n'),
+    );
+  });
+
+  it('shows the adapter-rendered scope and retired markers without parsing citations', () => {
+    const narrowed: ReadPointInTimeResult = {
+      ...ordinaryResult,
+      selection: {
+        ...ordinaryResult.selection,
+        rawSelection: 'raw alias input not parsed by presentation',
+        rawProvision: 'raw provision input not parsed by presentation',
+        scope: {
+          kind: 'provision-subtree',
+          renderedCitation: 'capítulo I, art. 2º',
+        },
+      },
+      provisions: [
+        {
+          renderedCitation: 'capítulo I, art. 2º da Constituição Sintética de 2026',
+          localKind: 'artigo',
+          label: 'Art. 2º',
+          state: 'retired',
+          blocks: [{ kind: 'paragraph', text: 'Texto histórico revogado.' }],
+          children: [],
+        },
+      ],
+    };
+    expect(renderPointInTimeReading(narrowed)).toBe(
+      [
+        'Reading: Constituição Sintética de 2026 · Scope: capítulo I, art. 2º',
+        'Query position: 2026-01-15',
+        'Derived: Point-in-time view — not authoritative law · Coverage: no gaps declared',
+        'Provenance: 1 Official source · 1 assumption · pinned inputs recorded',
+        '',
+        '[capítulo I, art. 2º da Constituição Sintética de 2026] [retired]',
+        '  [paragraph] Texto histórico revogado.',
       ].join('\n'),
     );
   });

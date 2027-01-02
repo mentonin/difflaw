@@ -101,6 +101,65 @@ describe('in-process local DifflawClient', () => {
     }
   });
 
+  it('resolves alias selection and --provision into pass-through scope DTOs', async () => {
+    const dataDir = join(makeTempDir(), 'data');
+    seedDataDir(dataDir);
+    const client = createLocalClient({ dataDir });
+    try {
+      const result = await client.readPointInTime({
+        selection: 'CS/2026',
+        provision: 'art. 2º',
+        queryPosition: '2026-01-20',
+      });
+      expect(result.selection).toEqual({
+        citationLabel: 'Constituição Sintética de 2026',
+        renderedCitation: 'Constituição Sintética de 2026',
+        rawSelection: 'CS/2026',
+        rawProvision: 'art. 2º',
+        scope: {
+          kind: 'provision-subtree',
+          renderedCitation: 'capítulo I, art. 2º',
+        },
+      });
+      expect(result.provisions).toHaveLength(1);
+      expect(result.provisions[0]?.renderedCitation).toBe(
+        'capítulo I, art. 2º da Constituição Sintética de 2026',
+      );
+      expect(result.provisions[0]?.state).toBe('in_force');
+      expect(result.references).toHaveLength(2);
+      expect(result.references[0]).toMatchObject({
+        rawCitationText: 'CS/2026',
+        targetKind: 'instrument',
+        resolutionState: 'resolved',
+        parseProvenance: { adapterId: 'br', adapterVersion: '0.1.0' },
+      });
+      expect(result.references[0]?.parseProvenance.ruleIds.length).toBeGreaterThan(0);
+      expect(result.references[1]).toMatchObject({
+        rawCitationText: 'art. 2º',
+        targetKind: 'provision',
+        resolutionState: 'resolved',
+      });
+      expect(result.references[1]?.resolutionProvenance?.adapter).toMatchObject({
+        adapterId: 'br',
+        adapterVersion: '0.1.0',
+      });
+      expect(result.references[1]?.resolutionProvenance?.adapter.ruleIds).toContain('S-BR-33');
+      expect(result.provisions[0]?.children.map((child) => child.renderedCitation)).toEqual([
+        'capítulo I, art. 2º, inciso I da Constituição Sintética de 2026',
+        'capítulo I, art. 2º, inciso II da Constituição Sintética de 2026',
+      ]);
+      await expect(
+        client.readPointInTime({
+          selection: 'Constituição Sintética de 2026',
+          provision: 'art. 1º',
+          queryPosition: '2026-01-20',
+        }),
+      ).rejects.toThrow(/Ambiguous provision selection "art\. 1º": matches 2 Provisions/);
+    } finally {
+      client.close();
+    }
+  });
+
   it('returns not-yet-commenced before Commencement and throws for an unknown selection', async () => {
     const dataDir = join(makeTempDir(), 'data');
     seedDataDir(dataDir);

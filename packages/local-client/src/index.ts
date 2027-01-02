@@ -5,6 +5,7 @@ import type {
   ProvisionView,
   ReadPointInTimeRequest,
   ReadPointInTimeResult,
+  ViewReference,
 } from '@difflaw/client-contract';
 import {
   createPointInTimeReader,
@@ -22,14 +23,53 @@ function mapProvision(provision: ReadingProvision): ProvisionView {
     renderedCitation: provision.citation,
     localKind: provision.localKind,
     label: provision.label,
+    state: provision.state,
     blocks: provision.blocks,
     children: provision.children.map(mapProvision),
+  };
+}
+
+type ReadingReference = PointInTimeReading['references'][number];
+
+function describeReferenceTime(value: ReadingReference['timeQualifier']): string | null {
+  if (!value) {
+    return null;
+  }
+  if (value.kind === 'instant') {
+    return value.iso;
+  }
+  if (value.kind === 'date') {
+    return `${String(value.year).padStart(4, '0')}-${String(value.month).padStart(2, '0')}-${String(value.day).padStart(2, '0')}`;
+  }
+  return value.kind;
+}
+
+function mapReference(reference: ReadingReference): ViewReference {
+  return {
+    rawCitationText: reference.rawCitationText,
+    targetKind: reference.target.kind,
+    resolutionState: reference.resolutionState,
+    versionQualifier: reference.versionQualifier,
+    timeQualifier: describeReferenceTime(reference.timeQualifier),
+    unresolvedParts: reference.unresolvedParts,
+    ambiguityNotes: reference.ambiguityNotes,
+    parseProvenance: reference.parseProvenance,
+    resolutionProvenance: reference.resolutionProvenance
+      ? {
+          adapter: reference.resolutionProvenance.adapter,
+          officialSourceCount: reference.resolutionProvenance.officialSources.length,
+        }
+      : null,
+    resolvedInstrumentId: reference.resolvedInstrumentId,
+    resolvedProvisionIds: reference.resolvedProvisionIds,
+    resolvedTextVersionId: reference.resolvedTextVersionId,
   };
 }
 
 function mapReading(reading: PointInTimeReading): ReadPointInTimeResult {
   return {
     selection: reading.selection,
+    references: reading.references.map(mapReference),
     queryPosition: reading.queryPosition,
     derived: { kind: 'point-in-time-view', nonAuthoritative: true },
     status: { kind: reading.status, message: reading.statusMessage },

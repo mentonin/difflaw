@@ -32,6 +32,10 @@ _Avoid_: Identifier, canonical identifier, reference
 A structured pointer to a **Legal instrument**, **Provision**, subtree, ordered range, or inline text locality, optionally qualified by version or time and carrying raw citation text or resolution provenance.
 _Avoid_: Citation, link, ID
 
+**Selection**:
+The scope a reader asks to read, expressed as a **Legal instrument**, a **Provision** subtree, or a derived selection; resolving it yields an explicit scope or an ambiguous or unresolved result, never a silent candidate choice.
+_Avoid_: Query, lookup
+
 **Text version**:
 A coherent, immutable authoritative text state of a **Legal instrument** or explicitly bounded part, carrying its scope, source, provenance, and editorial status; it is content, not a file format and never a derived materialization from **Legal changes**.
 _Avoid_: Expression, snapshot, document version, synthetic version

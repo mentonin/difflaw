@@ -17,7 +17,8 @@ function blockLines(block: ViewContentBlock, indent: string): string[] {
 
 function provisionLines(provision: ProvisionView, depth: number): string[] {
   const indent = '  '.repeat(depth);
-  const lines = [`${indent}[${provision.renderedCitation}]`];
+  const marker = provision.state === 'retired' ? ' [retired]' : '';
+  const lines = [`${indent}[${provision.renderedCitation}]${marker}`];
   for (const block of provision.blocks) {
     lines.push(...blockLines(block, `${indent}  `));
   }
@@ -28,8 +29,12 @@ function provisionLines(provision: ProvisionView, depth: number): string[] {
 }
 
 export function renderPointInTimeReading(result: ReadPointInTimeResult): string {
+  const readingHeader =
+    result.selection.scope.kind === 'whole-instrument'
+      ? `Reading: ${result.selection.renderedCitation}`
+      : `Reading: ${result.selection.renderedCitation} · Scope: ${result.selection.scope.renderedCitation}`;
   const lines: string[] = [
-    `Reading: ${result.selection.renderedCitation}`,
+    readingHeader,
     `Query position: ${result.queryPosition.input}`,
     `Derived: Point-in-time view — not authoritative law · Coverage: no gaps declared`,
     `Provenance: ${result.provenance.officialSourceCount} Official ${pluralize(
