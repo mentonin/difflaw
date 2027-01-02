@@ -15,8 +15,9 @@
     "retrievedAt": "2026-01-15T12:00:00.000Z",
     "sourceUrl": "https://synthetic.example.invalid/dou/2026-01-15/001/pagina-1",
     "mediaType": "text/html",
-    "sha256": "616fc0e11eff27f86a3b75e0465f305bdb18689ee817271cc884bdcccb52e588"
+    "sha256": "85e96cc58c74cf2b5f58d5e60f5598dc8cc28dd0f0805ab20de8352e3c8859a3"
   },
+  "aliases": ["CS/2026"],
   "adapter": {
     "adapterId": "br",
     "adapterVersion": "0.1.0"

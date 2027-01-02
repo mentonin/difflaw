@@ -139,7 +139,7 @@ describe('Point-in-time reading service', () => {
       assumptionCount: 1,
       pinnedInputsRecorded: true,
     });
-    expect(reading.provisions).toHaveLength(1);
+    expect(reading.provisions).toHaveLength(2);
     expect(reading.provisions[0]?.citation).toBe('capítulo I da Constituição Sintética de 2026');
     expect(reading.provisions[0]?.children[0]?.citation).toBe(
       'capítulo I, art. 1º da Constituição Sintética de 2026',
@@ -150,6 +150,7 @@ describe('Point-in-time reading service', () => {
       'table',
       'note',
     ]);
+    expect(reading.provisions[1]?.citation).toBe('Anexo I da Constituição Sintética de 2026');
   });
 
   it('returns an explicit not-yet-commenced view with no content before Commencement', () => {

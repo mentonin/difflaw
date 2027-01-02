@@ -6,6 +6,8 @@ import type {
   LegalInstrument,
   OfficialSource,
   QueryPosition,
+  Reference,
+  ReferenceInstrumentCitation,
   TextVersion,
 } from '@difflaw/core';
 
@@ -24,6 +26,7 @@ export interface SourceArtefactSnapshot {
   readonly mediaType: string;
   readonly source: OfficialSource;
   readonly capture: CaptureMetadata;
+  readonly declaredAliases?: ReadonlyArray<string>;
 }
 
 export interface SourceClassification {
@@ -48,9 +51,31 @@ export interface CitationPathSegment {
   readonly label: string;
 }
 
-export interface CitationTarget {
-  readonly instrumentCitationLabel: string;
-  readonly provisionPath: ReadonlyArray<CitationPathSegment>;
+export type CitationTarget =
+  | {
+      readonly kind: 'instrument';
+      readonly instrumentCitationLabel: string;
+    }
+  | {
+      readonly kind: 'provision';
+      readonly instrumentCitationLabel: string | null;
+      readonly provisionPath: ReadonlyArray<CitationPathSegment>;
+      readonly contextQualifiers?: ReadonlyArray<CitationPathSegment>;
+    }
+  | {
+      readonly kind: 'provision-range';
+      readonly instrumentCitationLabel: string | null;
+      readonly parentPath: ReadonlyArray<CitationPathSegment>;
+      readonly endpointLocalKind: string;
+      readonly startLabel: string;
+      readonly endLabel: string;
+      readonly contextQualifiers?: ReadonlyArray<CitationPathSegment>;
+    };
+
+export interface ParsedCitation {
+  readonly references: ReadonlyArray<Reference>;
+  readonly errors: ReadonlyArray<string>;
+  readonly ruleIds: ReadonlyArray<string>;
 }
 
 export interface ExpandedQueryPosition {
@@ -66,6 +91,12 @@ export interface LegalSystemAdapter {
     options: ExtractionOptions,
   ): ExtractedTextVersion;
   renderCitation(target: CitationTarget): string;
+  parseCitation(rawCitationText: string): ParsedCitation;
+  matchesInstrumentCitation(
+    citation: ReferenceInstrumentCitation,
+    instrument: LegalInstrument,
+  ): boolean;
+  normalizeProvisionLabel(localKind: string, label: string): string;
   expandQueryPosition(queryPosition: QueryPosition): ExpandedQueryPosition;
 }
 

@@ -11,16 +11,28 @@ import {
   BRAZIL_RULE_IDS,
 } from './constants.js';
 import { ENACTED_EDITORIAL_STATUS, extractBrazilianTextVersion } from './extract.js';
+import {
+  matchesBrazilianInstrumentCitation,
+  normalizeBrazilianProvisionLabel,
+  parseBrazilianCitation,
+} from './parse.js';
 import { expandBrazilianQueryPosition } from './query-position.js';
 
 export {
   BRAZIL_ADAPTER_ID,
   BRAZIL_ADAPTER_VERSION,
+  BRAZIL_CAPABILITIES,
+  BRAZIL_CITATION_RULE_IDS,
   BRAZIL_RULE_IDS,
   BRAZIL_TIME_ZONE,
   DATE_ONLY_BOUNDARY_RULE_ID,
 } from './constants.js';
 export { renderBrazilianCitation } from './citations.js';
+export {
+  matchesBrazilianInstrumentCitation,
+  normalizeBrazilianProvisionLabel,
+  parseBrazilianCitation,
+} from './parse.js';
 export { expandBrazilianQueryPosition } from './query-position.js';
 
 function classifySourceArtefact(artefact: SourceArtefactSnapshot): SourceClassification {
@@ -74,6 +86,9 @@ export function createBrazilAdapter(): LegalSystemAdapter {
     classifySourceArtefact,
     extractTextVersion: extractBrazilianTextVersion,
     renderCitation: renderBrazilianCitation,
+    parseCitation: parseBrazilianCitation,
+    matchesInstrumentCitation: matchesBrazilianInstrumentCitation,
+    normalizeProvisionLabel: normalizeBrazilianProvisionLabel,
     expandQueryPosition: expandBrazilianQueryPosition,
   };
 }

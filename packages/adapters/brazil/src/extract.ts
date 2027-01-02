@@ -1,6 +1,7 @@
 import {
   createAdapterProvenance,
   createCalendarDate,
+  createCitationAliasAssertion,
   createEditorialStatus,
   createHeadingBlock,
   createLegalInstrument,
@@ -187,6 +188,9 @@ const CONTAINER_KINDS: Readonly<Record<string, string>> = {
   subsecao: 'subsecao',
   parte: 'parte',
   livro: 'livro',
+  anexo: 'anexo',
+  apêndice: 'apendice',
+  apendice: 'apendice',
 };
 
 function createDraftProvision(
@@ -311,7 +315,9 @@ export function extractBrazilianTextVersion(
       }
 
       const containerMatch =
-        /^(CAPÍTULO|TÍTULO|SEÇÃO|SUBSEÇÃO|PARTE|LIVRO)\s+([IVXLCDM\d]+)$/iu.exec(trimmed);
+        /^(CAPÍTULO|TÍTULO|SEÇÃO|SUBSEÇÃO|PARTE|LIVRO|ANEXO|APÊNDICE|APENDICE)\s+([IVXLCDM\d]+)$/iu.exec(
+          trimmed,
+        );
       if (containerMatch) {
         const draft = createDraftProvision(
           options.ids.provisionId(),
@@ -420,11 +426,15 @@ export function extractBrazilianTextVersion(
   }
 
   const provenance = buildBrazilianProvenance(artefact);
+  const aliases = (artefact.declaredAliases ?? []).map((alias) =>
+    createCitationAliasAssertion({ alias, provenance }),
+  );
   const legalInstrument: LegalInstrument = createLegalInstrument({
     id: options.ids.legalInstrumentId(),
     localKind: instrumentKindFor(identifica),
     citationLabel: identifica,
     summary: ementa,
+    aliases,
     provenance,
   });
 

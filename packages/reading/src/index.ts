@@ -102,8 +102,8 @@ function selectInstrument(
       continue;
     }
     const rendered = adapter.renderCitation({
+      kind: 'instrument',
       instrumentCitationLabel: instrument.citationLabel,
-      provisionPath: [],
     });
     if (selection === instrument.citationLabel || selection === rendered) {
       matches.push({ instrument, adapter });
@@ -164,7 +164,11 @@ function renderProvision(
 ): ReadingProvision {
   const path = [...pathPrefix, { localKind: provisional.localKind, label: provisional.label }];
   return {
-    citation: adapter.renderCitation({ instrumentCitationLabel, provisionPath: path }),
+    citation: adapter.renderCitation({
+      kind: 'provision',
+      instrumentCitationLabel,
+      provisionPath: path,
+    }),
     localKind: provisional.localKind,
     label: provisional.label,
     blocks: provisional.blocks,
@@ -224,8 +228,8 @@ export function createPointInTimeReader(options: {
         selection: {
           citationLabel: instrument.citationLabel,
           renderedCitation: adapter.renderCitation({
+            kind: 'instrument',
             instrumentCitationLabel: instrument.citationLabel,
-            provisionPath: [],
           }),
           scope: 'whole-instrument',
         },

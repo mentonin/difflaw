@@ -109,6 +109,9 @@ describe('CLI smoke path without network access', () => {
         '    [note] Nota de exemplo: bloco de nota preservado.',
         '  [capítulo I, art. 4º da Constituição Sintética de 2026]',
         '    [paragraph] Esta Constituição Sintética entra em vigor em 20 de janeiro de 2026.',
+        '[Anexo I da Constituição Sintética de 2026]',
+        '  [art. 1º do Anexo I da Constituição Sintética de 2026]',
+        '    [paragraph] Este Anexo I integra a Constituição Sintética de 2026.',
       ].join('\n'),
     );
 

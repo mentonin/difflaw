@@ -38,6 +38,7 @@ function fixtureSnapshot(): SourceArtefactSnapshot {
       mediaType: string;
       sha256: string;
     };
+    aliases?: ReadonlyArray<string>;
   };
   return {
     bytes,
@@ -53,6 +54,7 @@ function fixtureSnapshot(): SourceArtefactSnapshot {
       mediaType: manifest.capture.mediaType,
       artefactSha256: manifest.capture.sha256,
     }),
+    ...(manifest.aliases ? { declaredAliases: manifest.aliases } : {}),
   };
 }
 
@@ -73,16 +75,20 @@ function deterministicIds() {
 describe('Brazilian adapter walking-skeleton slice', () => {
   const adapter = createBrazilAdapter();
 
-  it('declares br 0.1.0 and only the capabilities used by this slice', () => {
+  it('declares br 0.1.0 with citation parsing and reference-resolution capabilities', () => {
     expect(adapter.manifest.adapterId).toBe('br');
     expect(adapter.manifest.adapterVersion).toBe('0.1.0');
     expect(adapter.manifest.capabilities).toEqual([
       'source-classification',
       'text-version-extraction',
       'citation-rendering',
+      'citation-parsing',
+      'reference-resolution',
       'date-only-query-expansion',
     ]);
     expect(adapter.manifest.ruleIds).toContain('T-BR-09');
+    expect(adapter.manifest.ruleIds).toContain('S-BR-26');
+    expect(adapter.manifest.ruleIds).toContain('S-BR-27');
   });
 
   it('classifies the DOU-style fixture as an enacted original publication', () => {
@@ -104,6 +110,7 @@ describe('Brazilian adapter walking-skeleton slice', () => {
     expect(extracted.legalInstrument.summary).toBe(
       'Texto constitucional sintético usado apenas como fixture de desenvolvimento.',
     );
+    expect(extracted.legalInstrument.aliases.map((entry) => entry.alias)).toEqual(['CS/2026']);
     expect(extracted.textVersion.editorialStatus.coreStatus).toBe('enacted_text');
     expect(extracted.textVersion.provenance.officialSources).toHaveLength(1);
     expect(extracted.textVersion.provenance.captures).toHaveLength(1);
@@ -135,6 +142,10 @@ describe('Brazilian adapter walking-skeleton slice', () => {
         ['tabela', 'preservação estrutural'],
       ],
     });
+    const annex = extracted.textVersion.provisions[1];
+    expect(annex?.localKind).toBe('anexo');
+    expect(annex?.label).toBe('ANEXO I');
+    expect(annex?.children.map((child) => child.label)).toEqual(['Art. 1º']);
 
     const assertions = extracted.textVersion.temporalAssertions;
     expect(assertions.map((item) => item.role)).toEqual([
@@ -156,21 +167,23 @@ describe('Brazilian adapter walking-skeleton slice', () => {
     expect(new Set(ids).size).toBe(ids.length);
   });
 
-  it('renders adapter-owned citations for instruments and provision paths', () => {
+  it('renders adapter-owned citations for instruments, provision paths, ranges, and context qualifiers', () => {
     expect(
       adapter.renderCitation({
+        kind: 'instrument',
         instrumentCitationLabel: 'Constituição Sintética de 2026',
-        provisionPath: [],
       }),
     ).toBe('Constituição Sintética de 2026');
     expect(
       adapter.renderCitation({
+        kind: 'provision',
         instrumentCitationLabel: 'Constituição Sintética de 2026',
         provisionPath: [{ localKind: 'artigo', label: 'Art. 1º' }],
       }),
     ).toBe('art. 1º da Constituição Sintética de 2026');
     expect(
       adapter.renderCitation({
+        kind: 'provision',
         instrumentCitationLabel: 'Constituição Sintética de 2026',
         provisionPath: [
           { localKind: 'artigo', label: 'Art. 2º' },
@@ -178,6 +191,34 @@ describe('Brazilian adapter walking-skeleton slice', () => {
         ],
       }),
     ).toBe('art. 2º, inciso II da Constituição Sintética de 2026');
+    expect(
+      adapter.renderCitation({
+        kind: 'provision-range',
+        instrumentCitationLabel: 'Constituição Sintética de 2026',
+        parentPath: [],
+        endpointLocalKind: 'artigo',
+        startLabel: '1º',
+        endLabel: '3º',
+      }),
+    ).toBe('arts. 1º a 3º da Constituição Sintética de 2026');
+    expect(
+      adapter.renderCitation({
+        kind: 'provision-range',
+        instrumentCitationLabel: 'Constituição Sintética de 2026',
+        parentPath: [],
+        endpointLocalKind: 'paragrafo',
+        startLabel: '1º',
+        endLabel: '2º',
+      }),
+    ).toBe('§§ 1º a 2º da Constituição Sintética de 2026');
+    expect(
+      adapter.renderCitation({
+        kind: 'provision',
+        instrumentCitationLabel: null,
+        provisionPath: [{ localKind: 'artigo', label: 'Art. 2º' }],
+        contextQualifiers: [{ localKind: 'anexo', label: 'Anexo I' }],
+      }),
+    ).toBe('art. 2º do Anexo I');
   });
 
   it('expands date-only Query positions under T-BR-09 with a recorded assumption', () => {

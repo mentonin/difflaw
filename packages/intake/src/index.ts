@@ -45,6 +45,7 @@ interface FixtureManifest {
     readonly mediaType: string;
     readonly sha256: string;
   };
+  readonly aliases?: ReadonlyArray<string>;
   readonly adapter: { readonly adapterId: string; readonly adapterVersion: string };
   readonly classification: { readonly editorialStatusLocal: string; readonly coreStatus: string };
   readonly temporal: {
@@ -116,7 +117,20 @@ function buildSnapshot(fixtureDir: string, manifest: FixtureManifest): SourceArt
     mediaType: manifest.capture.mediaType,
     artefactSha256: sha256,
   });
-  return { bytes, sha256, mediaType: manifest.capture.mediaType, source, capture };
+  const declaredAliases = manifest.aliases?.map((alias) => {
+    if (typeof alias !== 'string' || alias.trim().length === 0) {
+      throw new Error('Fixture alias metadata must contain non-empty strings');
+    }
+    return alias;
+  });
+  return {
+    bytes,
+    sha256,
+    mediaType: manifest.capture.mediaType,
+    source,
+    capture,
+    ...(declaredAliases ? { declaredAliases } : {}),
+  };
 }
 
 interface ExistingRecords {

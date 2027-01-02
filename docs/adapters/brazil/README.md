@@ -22,6 +22,12 @@ It does not redefine or replace core concepts defined in [`GLOSSARY.md`](../../.
 - [`proposals-and-comparison.md`](proposals-and-comparison.md) — proposal kinds, stages and outcomes, **Enactment links**, and Brazilian **Comparison policies**.
 - [`validation.md`](validation.md) — local validation rules, source-intake mapping, provenance requirements, assumptions, and open edge cases.
 
+## Implementation notes (unreleased)
+
+The current unreleased `br 0.1.0` implementation covers source-artefact classification, synthetic-fixture extraction, deterministic Citation rendering and parsing (`S-BR-18`–`S-BR-31`), alias/range/annex-context resolution, retired historical Provision resolution with explicit stored Cessation evidence, and date-only Query position expansion (`T-BR-09`).
+Bare `--provision` references resolve against the explicitly selected Legal instrument under the context-resolution rule (`S-BR-33`), and source-declared aliases (for example `CS/2026` in the synthetic fixture capture manifest) are stored as provenance-bearing alias assertions.
+Temporal resolution rules, Legal change kinds, validation findings, editorial-correction policy, proposals, and Comparison policies remain documented mappings not yet implemented in the running slice.
+
 ## Adapter contract
 
 The adapter follows the boundary in ADR 0002, `docs/architecture.md`, and the core glossary.
